@@ -275,6 +275,14 @@ body[data-dialogue=open] #drag-hint{display:none}
 #ghoul-notice{top:14px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 26px);padding:8px 13px;text-align:center;pointer-events:none}
 #ghoul-notice[data-kind=hurt],#ghoul-notice[data-kind=failed]{border-color:#a26c54;background:#392721ed}
 #ghoul-notice[data-kind=won]{border-color:#a1a673}
+#ghoul-hud{position:absolute;z-index:2;top:max(13px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));width:min(192px,44vw);
+  display:grid;gap:4px;padding:8px 11px;background:#131c19ed;border:1px solid #827452;border-left:3px solid #e0b576;
+  border-radius:4px;color:#f1e4c9;font-size:12px;pointer-events:none;box-shadow:0 6px 20px #0005}
+#ghoul-wave{font-size:.77rem;letter-spacing:.11em;text-transform:uppercase;color:#f5c485}
+#ghoul-bar{width:100%;height:4px;accent-color:#e4b179}
+#ghoul-hud:not([data-phase=running]) #ghoul-bar{display:none}
+body:not([data-state=playing]) #ghoul-hud{display:none}
+body:has(#ghoul-hud:not([hidden])) #ghoul-notice{top:max(74px,calc(env(safe-area-inset-top) + 61px))}
 #quest-notice{position:absolute;z-index:2;left:max(14px,env(safe-area-inset-left));top:calc(max(12px,env(safe-area-inset-top)) + 54px);
   display:grid;gap:3px;max-width:min(330px,calc(100% - 28px));padding:10px 14px;border:1px solid #786a4e;border-left:3px solid #ddaf72;
   background:#171b15ef;border-radius:4px;color:#f3e6cb;box-shadow:0 7px 19px #0005;pointer-events:none}
@@ -387,7 +395,7 @@ body[data-input=touch] #moosfunk-caption{bottom:calc(max(184px,23%) + env(safe-a
     <p class="ready-copy">Vom Schlossplatz durch die Halle in den Garten.</p>
     <p class="desktop-copy shortcuts"><kbd>WASD</kbd> gehen · <kbd>Umschalt</kbd> rennen · <kbd>Strg&nbsp;links</kbd> knien · <kbd>Leertaste</kbd> springen<br><kbd>E</kbd> interagieren · Mausrad Waffe wechseln · Linksklick schlagen/schießen · <kbd>R</kbd> optional nachladen · <kbd>Esc</kbd> Pause</p>
     <p class="touch-copy shortcuts">Links gehen, rechts umsehen. „Waffe wechseln“ wählt die nächste Waffe oder steckt sie weg; die große Taste schlägt oder schießt.</p>
-    <label class="ghoul-option"><input id="with-ghouls" type="checkbox"> Mit Ghouls?</label>
+    <label class="ghoul-option"><input id="with-ghouls" type="checkbox"> Ghoul-Survival · Wellen im Schlossgarten</label>
     <fieldset class="light-switch" id="lighting">
       <legend>Lichtstimmung</legend>
       <button type="button" data-light="dusk" aria-pressed="true">Abendsonne</button>
@@ -426,6 +434,7 @@ body[data-input=touch] #moosfunk-caption{bottom:calc(max(184px,23%) + env(safe-a
   <button type="button" id="drag-hint" title="Alternativ zum Umsehen ziehen oder Pfeiltasten nutzen">Maussteuerung aktivieren</button>
   <button id="portal-action" type="button" hidden><kbd aria-hidden="true">E</kbd><span id="portal-text">Tür öffnen</span></button>
   <div id="ghoul-notice" role="status" hidden></div>
+  <div id="ghoul-hud" hidden><strong id="ghoul-wave">Ghoul-Survival</strong><span id="ghoul-count"></span><progress id="ghoul-bar" aria-label="Wellenfortschritt" max="1" value="0"></progress></div>
   <div id="quest-notice" role="status" hidden><strong>Doppelte Fundsache</strong><span id="quest-result"></span></div>
   <div id="moosfunk-caption" role="status" hidden></div>
   <div id="npc-name" role="status" hidden></div>

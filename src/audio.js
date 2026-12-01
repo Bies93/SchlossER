@@ -414,12 +414,19 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
     grit(sfx,t+.004,decay,.127*v,high*.32,edge,{pan,wet,rate:.84+random()*.34});
     if(kind==='gravel')grit(sfx,t+.039,.097,.064*v,1170,3700,{pan,wet:.12,rate:1.15});
   }
-  function creature(kind,pos){
+  function creature(kind,pos,variant='walker'){
     if(!live()||!combat)return;
     const a=listener(),x=pos.x-a.x,z=pos.z-a.z,d=Math.hypot(x,z);
     if(d>32)return;
     const pan=Math.max(-.82,Math.min(.82,(x*a.rightX+z*a.rightZ)/Math.max(d,1))),t=ctx.currentTime+.007;
-    const vol=1/(1+(d/8)**1.75),f=59+random()*29,wet=.26;
+    const vol=1/(1+(d/8)**1.75),f=(variant==='brute'?44:variant==='runner'?90:62)+random()*23,wet=.26;
+    if(kind==='wave'||kind==='clear'){
+      const clear=kind==='clear';
+      for(const [i,n] of (clear?[164,219,294]:[88,66,104]).entries())
+        tone(sfx,t+i*.147,n,clear?.44:.37,.095-i*.016,{type:'triangle',end:n*(clear?1.06:.84),attack:.023,wet:.31});
+      if(!clear)grit(sfx,t+.028,.22,.059,184,1470,{attack:.043,wet:.19,rate:.76});
+      return;
+    }
     const hard=kind==='attack'||kind==='hit';
     const length=kind==='down'?.46:hard?.26:.40;
     tone(sfx,t,f,length,vol*(hard?.19:.14),{wave:ac,end:f*(kind==='down'?.49:.69),attack:hard?.045:.088,pan,wet,shiver:78});

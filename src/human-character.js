@@ -298,6 +298,7 @@ function personalize(T,lib,id,base,eyeY){
           float castScar=exp(-dot(castScarD,castScarD))*smoothstep(.09,.116,castFace.z);
           float castTone=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
           diffuseColor.rgb=mix(diffuseColor.rgb,castTone*vec3(.85,.92,.80),.58);
+          ${id==='ghoulC'?`diffuseColor.rgb=max(diffuseColor.rgb,vec3(.12,.133,.103)*(.69+.47*castMottle)+castTone*.24);`:''}
           diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.42,.38,.42),max(castSocket*.63,max(castPits*.84,castScar*.90)));
         `:''}
         diffuseColor.rgb*= (1.+castFine*.115)*mix(vec3(1.),vec3(${skin?'.43,.39,.40':'.48,.45,.37'}),castDirt*.66);
@@ -935,24 +936,26 @@ export function createHuman(T,id='base'){
     }
     face(t,3.59,talk,.018,.072,glance,.91*(1-attention));
   }
-  function pose(t,phase,motion,attack,hit,fall,seed,speech=0,look=0,purse=0){
+  function pose(t,phase,motion,attack,hit,fall,seed,speech=0,look=0,purse=0,archetype=''){
     body.rotation.set(fall*1.41,0,fall*(isGhoul?.67:0));body.position.y=fall*.16;
-    const w=phase*tau,b=sin(t*2.2+seed),lean=isGhoul?.15:hubert?.095:.016;
+    const w=phase*tau,b=sin(t*2.2+seed),runner=archetype==='runner',brute=archetype==='brute',
+      lean=runner?.21+.15*motion:brute?.11:isGhoul?.15:hubert?.095:.016;
     torso(sin(w)*.019*motion,-.028-.025*motion*(.5+.5*cos(w*2))-.019*attack,0,
-      lean+.17*attack-.18*hit+b*.012,sin(w)*.13*motion,.052*sin(w)*motion+(isGhoul?.038:0),t,
+      lean+(brute?.29:.17)*attack-.18*hit+b*.012,sin(w)*(brute?.18:.13)*motion,.052*sin(w)*motion+(isGhoul?.038:0),t,
       look+.035*sin(t*1.43+seed), .063*hit);
     for(const [j,s] of ['l','r'].entries()){
-      const sign=j===0?1:-1,f=frac(phase+j*.5),stance=.59,u=clamp((f-stance)/(1-stance)),
-        stride=(f<stance?1-2*f/stance:-cos(u*Math.PI))*(isGhoul?.239:.178),lift=sin(u*Math.PI)*(isGhoul?.089:.074)*motion;
+      const sign=j===0?1:-1,f=frac(phase+j*.5),stance=runner?.47:.59,u=clamp((f-stance)/(1-stance)),
+        stride=(f<stance?1-2*f/stance:-cos(u*Math.PI))*(runner?.334:isGhoul?.239:.178),
+        lift=sin(u*Math.PI)*(runner?.143:brute?.063:isGhoul?.089:.074)*motion;
       const ankle=read('foot_'+s);
       solve(LIMB[s].leg,ankle.x*.84,ankle.y+lift,ankle.z+stride*motion,.05*sign,-.06,1);
       foot('foot_'+s,.22*sin(tau*u)*motion);
-      const x=sign*(.225+.065*attack)+sin(w)*.022*motion,
-        y=hipsY-.14+.52*attack+.026*b*sign-.065*hit*j,
-        z=.064-.17*sin(w)*motion*sign+.52*attack+.05*lean;
+      const x=sign*(.225+(brute?.138:.065)*attack)+sin(w)*.022*motion,
+        y=hipsY-.14+(brute?.64:.52)*attack+.026*b*sign-.065*hit*j+(runner?.115*motion:0),
+        z=.064-(runner?.245:.17)*sin(w)*motion*sign+.52*attack+.05*lean;
       solve(LIMB[s].arm,x,y,z,sign*.59,-.46,-.68);curl(s,.42+.22*attack);
     }
-    face(t,seed,speech||attack*.34,purse,0,look);
+    face(t,seed,speech||attack*(brute?.63:.42),purse,0,look);
   }
   // Each dance describes hips, a planted/raised foot and authored hand paths.
   // Shared loop phase comes from WebAudio, never from simulated kick lights.
@@ -1236,6 +1239,13 @@ export function createHuman(T,id='base'){
   const rig={actor,pose,dance,altarWork,deskWork,infoPose,archivePose,chartPose,wardSeat,visitorPose,factoryPose,tavernPose,festivalPose,greyPose,vialSocket:vialGrip?.socket,counterPose,counterMount,chairPose,tankPose,meditate,grip,walk,run,groundedY,npcInfo,reaction,reactionTick,isReacting,controllable,alive,chokePose,
     boxPose,atStation:()=>alive()&&!npcInfo?.hostile,
     resetBoxPose(){pose(0,0,0,0,0,0,.2);neutralHand('l');neutralHand('r');},
+    resetGhoulPose(){
+      if(falling)falling.active=false;
+      setReacting(false);flinchLimb=null;
+      body.position.set(0,0,0);
+      pose(0,0,0,0,0,0,.2);
+      neutralHand('l');neutralHand('r');
+    },
     resetCounterHands(){if(counterMount){neutralHand('l');neutralHand('r');}},
     // Fits authored costume overlays in the model's rest space, then carries
     // them with the selected bone. No assumptions about the bone's local axes.

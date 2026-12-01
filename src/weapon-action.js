@@ -57,6 +57,10 @@ export function weaponAction(spec){
     loadCue=0;
   }
   return {fire,reload,update,cancel(){loadingAt=null;queued=false;},
+    resetTo(loaded,stock){
+      rounds=Math.min(capacity,Math.max(0,Math.floor(loaded)));reserve=Math.max(0,Math.floor(stock));
+      shotAt=shotEnd=-Infinity;dryUntil=0;loadingAt=null;queued=false;loadCue=cycleCue=0;
+    },
     restock(){const count=Math.max(0,data.reserve-reserve);reserve+=count;return count;},
     addReserve(count){if(Number.isSafeInteger(count)&&count>0)reserve+=count;},
     receiveDrop(alreadyOwned,count){

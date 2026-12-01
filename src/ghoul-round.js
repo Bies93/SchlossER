@@ -1,8 +1,10 @@
-import {createHuman} from './human-character.js';
 import {randomSource} from './surface-detail.js';
 import {insidePerimeter} from './world-layout.js';
 import {hitZoneQuery} from './npc-hit-zones.js';
 import {planCollapse} from './npc-collapse.js';
+import {ghoulCostumes} from './ghoul-costume.js';
+import {ghoulSupplies} from './ghoul-supplies.js';
+import {survivalWave,survivalEnemy} from './ghoul-survival.js';
 
 export const GHOUL_COUNT=5;
 const anchors=[[-11.8,-30.2],[16.1,-33.6],[-24.7,-53.4],[22.5,-61.7],[31.0,-83.4]];
@@ -75,9 +77,9 @@ function gardenRoutes(world){
   return {clear,route,usable};
 }
 
-export function ghoulRound(T,scene,world,floorHeight,notify,voice=()=>{}){
+export function ghoulRound(T,scene,world,floorHeight,notify,voice=()=>{},{hurt=()=>{},hud=()=>{}}={}){
   const nav=gardenRoutes(world),root=new T.Group();root.name='Schlossgarten · Ghoule';root.userData.noSceneQuery=true;scene.add(root);
-  const rng=randomSource(238019),V=(a,b,c)=>new T.Vector3(a,b,c),point=V(0,0,0);
+  const rng=randomSource(238019),V=(a,b,c)=>new T.Vector3(a,b,c),point=V(0,0,0),motionStep={x:0,y:0,z:0};
   const trace=hitZoneQuery(T),zone={};
   const dust=new T.SphereGeometry(1,6,4);
   const groundGeometry=new T.PlaneGeometry(1,1);groundGeometry.rotateX(-Math.PI/2);
@@ -86,21 +88,28 @@ export function ghoulRound(T,scene,world,floorHeight,notify,voice=()=>{}){
     vertexShader:'varying vec2 q;void main(){q=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:'varying vec2 q;void main(){float v=1.-smoothstep(.02,.49,length(q));gl_FragColor=vec4(.025,.026,.024,v*.30);}'
   });
-  let pool=[],state='idle',clock=0,last=null,standing=GHOUL_COUNT,cooldown=0,pulseSerial=0;
+  const pool=[];
+  let state='idle',clock=0,cueClock=0,last=null,standing=0,cooldown=0,pulseSerial=0,level=0,total=0,nextAt=0,warmAt=0,paused=false,
+    makeRig,supply,snapshot='';
   const inside=(p)=>p.y>-.64&&here(p.x,p.z)&&insidePerimeter(p.x,p.z);
-  function allocate(){
-    for(let i=0;i<GHOUL_COUNT;i++){
-      const variant=['ghoulA','ghoulB','ghoulC','ghoulB','ghoulA'][i];
-      const rig=createHuman(T,variant),shadow=new T.Mesh(groundGeometry,shadowMat);
+  function report(){
+    const timer=Math.max(0,Math.ceil(nextAt-cueClock)),code=[state,level,standing,total,timer,paused].join(':');
+    if(code===snapshot)return;snapshot=code;
+    hud({phase:state,level,standing,total,timer,paused});
+  }
+  function allocate(count){
+    makeRig??=ghoulCostumes(T);supply??=ghoulSupplies(T,root,world,floorHeight);
+    for(let i=pool.length;i<count;i++){
+      const rig=makeRig(i),shadow=new T.Mesh(groundGeometry,shadowMat);
       shadow.name='Ghoul · Bodenkontakt';shadow.scale.set(1.04,1,1.03);shadow.renderOrder=1;
       rig.shadow(false);rig.actor.visible=shadow.visible=false;root.add(rig.actor,shadow);
       const sparks=new T.InstancedMesh(dust,new T.MeshBasicMaterial({color:0x9bad5b,transparent:true,
         opacity:.62,depthWrite:false}),11);
       sparks.frustumCulled=false;sparks.visible=false;sparks.renderOrder=3;
       root.add(sparks);
-      pool.push({rig,shadow,sparks,id:i,origin:[0,0],sparkOrigin:V(0,0,0),health:100,alert:false,mode:'roam',phase:rng(),
+      pool.push({rig,shadow,sparks,id:i,origin:[0,0],sparkOrigin:V(0,0,0),health:0,alive:false,alert:false,mode:'reserve',phase:rng(),
         motion:0,v:0,flinch:0,tAttack:-1,lastAttack:-7,vanished:false,cached:null,path:[],planAt:0,
-        gait:.97+rng()*.08,seed:rng()*TAU,birth:0});
+        gait:.96+rng()*.09,seed:rng()*TAU,birth:0,poseAt:0});
     }
   }
   function safeAnchor(x,z,p,taken){
@@ -112,28 +121,36 @@ export function ghoulRound(T,scene,world,floorHeight,notify,voice=()=>{}){
     }
     return null;
   }
-  function begin(p){
-    if(!inside(p)||state!=='idle')return false;
+  function wave(p){
+    const next=level+1,w=survivalWave(next);
     const starts=[];
-    for(const [x,z] of anchors){
-      const q=safeAnchor(x,z,p,starts);
+    for(let i=0;i<w.total;i++){
+      const a=i*2.39996323+next*1.263,r=16+i%4*3.2;
+      const q=safeAnchor(clamp(p.x+Math.cos(a)*r,MINX+1,MAXX-1),clamp(p.z+Math.sin(a)*r,MINZ+1,MAXZ-1),p,starts)
+        ??safeAnchor(...anchors[i%anchors.length],p,starts);
       if(!q)return false;
       starts.push(q);
     }
-    if(!pool.length)allocate();
-    state='running';standing=starts.length;cooldown=0;
+    allocate(w.total);level=next;
+    state='running';total=standing=starts.length;cooldown=clock+.65;nextAt=cueClock;
     for(const [i,g] of pool.entries()){
+      if(i>=total){g.health=0;g.alive=false;g.mode='reserve';g.rig.actor.visible=g.shadow.visible=g.sparks.visible=false;continue;}
       const [x,z]=starts[i];
-      g.origin=[x,z];g.health=100;g.alert=false;g.mode='emerge';g.motion=g.v=g.flinch=0;
-      g.planAt=clock+i*.18;g.birth=clock+i*.24;g.vanished=false;
+      g.stats=survivalEnemy(level,i);g.origin=[x,z];g.health=g.stats.health;g.alive=true;g.alert=true;g.mode='emerge';g.motion=g.v=g.flinch=0;
+      g.planAt=clock+i*.11;g.birth=clock+i*.15;g.vanished=false;g.direct=false;g.poseAt=0;
       g.nextVoice=clock+1.9+i*.54;
       g.tAttack=-1;g.lastAttack=clock-6;g.attackDone=false;g.cached=null;g.impact=null;g.path.length=0;
-      const o=g.rig.actor;o.position.set(x,floorHeight(x,z),z);o.rotation.y=Math.atan2(p.x-x,p.z-z);
-      o.scale.setScalar(g.gait);o.visible=false;g.shadow.visible=false;g.sparks.visible=false;
+      const o=g.rig.actor;g.rig.resetGhoulPose();
+      o.scale.setScalar(g.gait*g.stats.scale);o.position.set(x,g.rig.groundedY(floorHeight(x,z)),z);o.rotation.y=Math.atan2(p.x-x,p.z-z);
+      o.visible=false;g.shadow.visible=false;g.sparks.visible=false;
       g.rig.pose(clock,g.phase,0,0,0,0,g.seed);
     }
-    notify('Fünf Ghoule sind im Schlossgarten.','start');
+    notify(`Welle ${level} · ${w.title}`,'start');voice('wave',p);report();
     return true;
+  }
+  function begin(p){
+    if(!inside(p)||state!=='idle')return false;
+    allocate(GHOUL_COUNT);supply.reset();state='ready';nextAt=cueClock+3.1;report();return true;
   }
   function nearest(ray,limit,radius=0){
     if(state!=='running')return null;
@@ -152,15 +169,18 @@ export function ghoulRound(T,scene,world,floorHeight,notify,voice=()=>{}){
   function damage(g,n,color,impactPoint,incoming){
     if(state!=='running'||g.health<=0||g.mode==='emerge'||!Number.isFinite(n)||n<=0)return false;
     g.health=Math.max(0,g.health-n);g.alert=true;g.flinch=.26;g.planAt=clock;
-    voice(g.health===0?'down':'hit',g.rig.actor.position);
+    voice(g.health===0?'down':'hit',g.rig.actor.position,g.stats.kind);
     g.sparks.material.color.setHex(color);g.impact=clock;g.serial=++pulseSerial;
     if(impactPoint)g.sparkOrigin.copy(impactPoint);
     else {g.sparkOrigin.copy(g.rig.actor.position);g.sparkOrigin.y+=1.18}
     if(g.health===0){
-      standing--;g.mode='down';g.tAttack=-1;g.v=0;
+      standing--;g.alive=false;g.mode='down';g.tAttack=-1;g.v=0;g.dropped=false;
       g.rig.reaction(g.sparkOrigin,planCollapse(g.rig.actor,g.sparkOrigin,incoming,world,floorHeight),incoming);
-      if(standing===0){state='won';notify('Alle fünf Ghoule abgewehrt.','won')}
-      else notify('Ghoul abgewehrt · '+(GHOUL_COUNT-standing)+' von '+GHOUL_COUNT,'progress');
+      if(standing===0){
+        state='break';nextAt=cueClock+survivalWave(level).breakTime;warmAt=cueClock+.38;
+        supply.refill(level);notify(`Welle ${level} geschafft · Nachschub sichern`,'won');voice('clear',g.rig.actor.position);
+      }
+      report();
     }else if(g.tAttack>=0){
       g.tAttack=-1;g.lastAttack=clock-.18;
     }
@@ -183,18 +203,29 @@ export function ghoulRound(T,scene,world,floorHeight,notify,voice=()=>{}){
     return true;
   }
   function stop(){last=null}
-  function tick(time,p){
-    const dt=last===null?0:Math.min(.082,(time-last)/1000);last=time;clock+=dt;
+  function tick(time,p,eligible=true){
+    const elapsed=last===null?0:Math.max(0,(time-last)/1000);
+    const dt=Math.min(.082,elapsed);last=time;clock+=dt;
     if(!pool.length)return false;
-    const tracking=inside(p),motionState=state==='running',nearPlayer=g=>Math.hypot(g.rig.actor.position.x-p.x,g.rig.actor.position.z-p.z);
+    const tracking=eligible&&inside(p);paused=!tracking&&state!=='idle';
+    // HUD seconds remain close to wall time on slower GPUs, without jumping
+    // through an entire break after a hidden browser tab resumes.
+    if(tracking)cueClock+=Math.min(elapsed,1);
+    if(state==='break'&&cueClock>=warmAt&&pool.length<survivalWave(level+1).total){
+      allocate(pool.length+1);warmAt=cueClock+.20;
+    }
+    if(tracking&&(state==='ready'||state==='break')&&cueClock>=nextAt&&!wave(p))nextAt=cueClock+1;
+    const motionState=state==='running',nearPlayer=g=>Math.hypot(g.rig.actor.position.x-p.x,g.rig.actor.position.z-p.z);
     let dirty=false;
+    let reroutes=1;
     for(const g of pool){
       g.cached=null;
       const a=g.rig.actor,at=a.position;
+      if(g.mode==='reserve')continue;
       if(g.mode==='emerge'){
         if(!motionState||!tracking||clock<g.birth)continue;
         const t=clamp((clock-g.birth)/.54,0,1);
-        a.visible=true;g.shadow.visible=true;a.scale.setScalar(g.gait*(.745+t*.255));
+        a.visible=true;g.shadow.visible=true;a.scale.setScalar(g.gait*g.stats.scale*(.91+t*.09));
         if(t>=1)g.mode='roam';
         g.shadow.position.copy(at);g.shadow.position.y+=.012;dirty=true;continue;
       }
@@ -202,36 +233,38 @@ export function ghoulRound(T,scene,world,floorHeight,notify,voice=()=>{}){
         if(g.vanished)continue;
         dirty=g.rig.reactionTick(dt,a.visible)||dirty;
         a.visible=true;g.shadow.visible=false;g.vanished=!g.rig.isReacting();
+        if(!g.dropped&&(g.vanished||clock-g.impact>.64)){g.dropped=true;supply.drop(at,level,g.id);}
         effect(g);dirty=true;continue;
       }
       if(!motionState){if(a.visible){a.visible=g.shadow.visible=g.sparks.visible=false;dirty=true}continue}
       if(!tracking)continue;
       const distance=nearPlayer(g),previousX=at.x,previousZ=at.z;
       if(distance>113&&!g.alert)continue; // no idle animation far from the current walk
+      a.visible=g.shadow.visible=distance<77;
       if(tracking&&distance<32)g.alert=true;
-      if(distance<23&&clock>=g.nextVoice){
-        voice('idle',at);g.nextVoice=clock+5.3+rng()*5.1;
+      if(distance<21&&clock>=g.nextVoice){
+        voice('idle',at,g.stats.kind);g.nextVoice=clock+8+rng()*5.1;
       }
-      const chase=tracking&&g.alert&&distance<56,
+      const chase=tracking&&g.alert,
         goalX=chase?p.x:g.origin[0]+Math.sin(clock*.39+g.seed)*1.57,
         goalZ=chase?p.z:g.origin[1]+Math.sin(clock*.23+g.seed+1.2)*1.82;
-      let attack=0,go=chase?1.48+g.seed*.062:.57;
+      let attack=0,go=chase?g.stats.speed*(.96+g.seed*.016):.57;
       const clearBite=chase&&distance<1.74&&Math.abs(p.y-at.y)<.62&&nav.clear(at.x,at.z,p.x,p.z);
-      if(g.tAttack<0&&clearBite&&clock-g.lastAttack>1.23&&g.flinch<=0){
+      if(g.tAttack<0&&clearBite&&clock-g.lastAttack>g.stats.recover&&g.flinch<=0){
         g.tAttack=clock;g.attackDone=false;
-        voice('attack',at);
+        voice('attack',at,g.stats.kind);
       }
       if(g.tAttack>=0){
         const age=clock-g.tAttack;
-        attack=Math.sin(clamp(age/.53,0,1)*Math.PI);
+        attack=Math.sin(clamp(age/(g.stats.windup+.24),0,1)*Math.PI);
         go=0;
-        if(age>=.30&&!g.attackDone){
+        if(age>=g.stats.windup&&!g.attackDone){
           g.attackDone=true;
           if(clearBite&&clock>=cooldown){
-            cooldown=clock+.77;notify('Der Ghoul hat dich erwischt.','hurt');
+            cooldown=clock+.62;hurt(g.stats.damage,at);
           }
         }
-        if(age>.58){g.lastAttack=clock;g.tAttack=-1}
+        if(age>g.stats.windup+.26){g.lastAttack=clock;g.tAttack=-1}
       }else if(clearBite)go=0;
       if(distance<1.02)go=0;
       if(g.flinch>0){g.flinch=Math.max(0,g.flinch-dt);go*=.29}
@@ -239,8 +272,9 @@ export function ghoulRound(T,scene,world,floorHeight,notify,voice=()=>{}){
       if(!chase)g.direct=false;
       if(clock>=g.planAt){
         g.direct=chase&&nav.clear(at.x,at.z,goalX,goalZ);
-        g.path=g.direct?[]:nav.route(at.x,at.z,goalX,goalZ);
-        g.planAt=clock+(chase?.72:1.36)+g.id*.078;
+        if(g.direct){g.path.length=0;g.planAt=clock+.62+g.id*.045;}
+        else if(reroutes>0){reroutes--;g.path=nav.route(at.x,at.z,goalX,goalZ);g.planAt=clock+1.13+g.id*.053;}
+        else g.planAt=clock+.055+g.id*.008;
       }
       while(g.path.length&&Math.hypot(g.path[0][0]-at.x,g.path[0][1]-at.z)<.39)g.path.shift();
       const waypoint=g.direct?[goalX,goalZ]:(g.path[0]??(chase?null:[goalX,goalZ]));
@@ -255,30 +289,39 @@ export function ghoulRound(T,scene,world,floorHeight,notify,voice=()=>{}){
             dx+=(at.x-q.x)*k;dz+=(at.z-q.z)*k;
           }
         }
-        const next={x:at.x,z:at.z};
+        const next=motionStep;next.x=at.x;next.y=at.y;next.z=at.z;
         world.move(next,dx,dz);
         if(nav.usable(next.x,next.z)){
-          at.set(next.x,floorHeight(next.x,next.z),next.z);
+          at.set(next.x,g.rig.groundedY(floorHeight(next.x,next.z)),next.z);
         }
       }
       const moved=Math.hypot(at.x-previousX,at.z-previousZ);
       const heading=chase&&(g.tAttack>=0||distance<2.2)?Math.atan2(p.x-at.x,p.z-at.z):
         moved>.001?Math.atan2(at.x-previousX,at.z-previousZ):a.rotation.y;
       a.rotation.y+=angular(a.rotation.y,heading)*(1-Math.exp(-dt*8));
-      g.phase=(g.phase+moved/.85)%1;
+      g.phase=(g.phase+moved/(g.stats.kind==='runner'?1.31:1.03))%1;
       g.motion+=(clamp(moved/Math.max(.001,dt)/1.48,0,1)-g.motion)*(1-Math.exp(-dt*11));
-      g.rig.pose(clock,g.phase,g.motion,attack,g.flinch/.26,0,g.seed);
+      if(a.visible&&clock>=g.poseAt){
+        g.rig.pose(clock,g.phase,g.motion,attack,g.flinch/.26,0,g.seed,0,0,0,g.stats.kind);
+        g.poseAt=clock+(distance>33?.092:distance>20?.048:0);
+      }
       g.shadow.position.copy(at);g.shadow.position.y+=.011;g.shadow.rotation.y=a.rotation.y;
-      effect(g);dirty=true;
+      if(a.visible){effect(g);dirty=true;}else g.sparks.visible=false;
     }
-    return dirty;
+    report();return dirty;
   }
   function prepare(renderer,camera){
-    if(!pool.length)allocate();
+    allocate(GHOUL_COUNT);
     // No visibility or viewport changes: the normal garden render may run
     // while this optional cast's shaders finish compiling.
     const warmCamera=camera.clone();warmCamera.layers.set(0);
     return renderer.compileAsync(root,warmCamera,scene);
   }
-  return {begin,tick,stop,nearest,damage,inside,prepare};
+  function restart(){
+    for(const g of pool){g.health=0;g.alive=false;g.mode='reserve';g.rig.actor.visible=g.shadow.visible=g.sparks.visible=false;}
+    state='idle';level=total=standing=0;last=null;paused=false;nextAt=cueClock;snapshot='';
+  }
+  return {begin,tick,stop,restart,nearest,damage,inside,prepare,
+    supplyTarget:(camera,query)=>state!=='idle'?supply?.target(camera,query):null,
+    collect:item=>supply?.collect(item),status:()=>({state,level,standing,total,allocated:pool.length})};
 }

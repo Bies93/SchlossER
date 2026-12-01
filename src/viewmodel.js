@@ -421,6 +421,20 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
   }
   update(performance.now());
   return {update,draw,preset,stop,collect,collectDrop,pickupModel,prepare,cycle,touchTrigger,touchReady,reload,
+    survivalKit(kit){
+      for(const [i,spec] of style.entries()){
+        if(!kit[spec.kind])continue;
+        if(!owned.includes(i))owned.push(i);
+        states[i].resetTo(...kit[spec.kind]);
+      }
+      owned.sort((a,b)=>a-b);swap=null;aiming=false;ads=0;clearRecoil();
+      display(style.findIndex(spec=>spec.kind==='pistol'));pending=selected;
+      refresh();
+    },
+    giveSupply(crate){
+      for(const [i,spec] of style.entries())if(crate[spec.kind]&&owned.includes(i))states[i].addReserve(crate[spec.kind]);
+      if(selected>=0)onAction(style[selected].kind,'equip');refresh();
+    },
     playerHit(side){pitchSpring.push(.63);yawSpring.push(side*.26);rollSpring.push(side*.48);},
     npcWeapon(kind){
       const i=style.findIndex(n=>n.kind===kind);

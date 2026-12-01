@@ -5,7 +5,7 @@ import {GALLERY_PISTOL} from './south-gallery.js';
 import {EQUIPMENT} from './ego-assets.js';
 import {npcActorLayer,npcWeapon} from './npc-loadouts.js';
 
-export function weaponPickups(T,vm,wc,chapter,query,scene,floorHeight,world,archive,{worldAt=()=>world,onLand=()=>{}}={}){
+export function weaponPickups(T,vm,wc,chapter,query,scene,floorHeight,world,archive,{worldAt=()=>world,onLand=()=>{},allowRestock=()=>true}={}){
   const items=[],ray=new T.Ray(),v=new T.Vector3(),point=new T.Vector3();
   const drops=new WeakSet(),falling=new Set(),restBox=new T.Box3();
   const loot={pistol:3,bow:2};
@@ -143,6 +143,7 @@ export function weaponPickups(T,vm,wc,chapter,query,scene,floorHeight,world,arch
     camera.getWorldPosition(ray.origin);camera.getWorldDirection(v);
     let winner=null,best=.36;
     for(const item of items){
+      if(item.refill&&!allowRestock())continue;
       if(item.ammo&&(!item.landed||item.layer!==layer))continue;
       if(!item.group.visible||!(mask&(1<<item.layer))||!query.seen(item.group))continue;
       for(const focus of item.targets){
@@ -158,7 +159,7 @@ export function weaponPickups(T,vm,wc,chapter,query,scene,floorHeight,world,arch
     return winner;
   }
   function collect(item,touch=false){
-    if(item?.refill)return vm.restock()?'Munitionsreserve am Übungsstand aufgefüllt.':'Deine Munitionsreserve ist bereits voll.';
+    if(item?.refill)return allowRestock()?(vm.restock()?'Munitionsreserve am Übungsstand aufgefüllt.':'Deine Munitionsreserve ist bereits voll.'):null;
     const instruction=touch?' Mit „Waffe wechseln“ auswählen.':' Mit dem Mausrad auswählen.';
     if(item?.ammo){
       if(item.taken||!item.group.visible||!item.landed)return null;

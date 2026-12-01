@@ -26,6 +26,7 @@ import {addPauli} from './pauli-fountain.js';
 import {makeViewmodel} from './viewmodel.js';
 import {bindTouchEquipment} from './touch-equipment.js';
 import {ghoulRound} from './ghoul-round.js';
+import {SURVIVAL_SPAWN,SURVIVAL_KIT} from './ghoul-survival.js';
 import {makeAudio} from './audio.js';
 import {addParkStair,wcHeightAt,wcCeilingAt,wcCameraMode,isWcInterior,WC_LAYER} from './park-stair.js';
 import {LAB_LAYER,LAB_CUT,labFloorAt,labCeilingAt,clubMix} from './lab-layout.js';
@@ -217,7 +218,15 @@ async function start(){
  let frame=0, dirty=true,lastDoorTime=null,activePortal='';
  function schedule(){if(!frame) frame=requestAnimationFrame(render)}
  function refresh(){dirty=true;schedule()}
- const ghoulNotice=$('ghoul-notice');
+ const ghoulNotice=$('ghoul-notice'),ghoulHud=$('ghoul-hud'),ghoulWave=$('ghoul-wave'),ghoulCount=$('ghoul-count'),ghoulBar=$('ghoul-bar');
+ function paintGhoulHud({phase,level=0,standing=0,total=0,timer=0,paused=false}){
+   if(!ghoulsEnabled)return;
+   ghoulHud.hidden=false;ghoulHud.dataset.phase=phase;
+   ghoulWave.textContent=level?`Welle ${level}`:'Ghoul-Survival';
+   ghoulCount.textContent=paused?'Zurück in den Schlossgarten':phase==='loading'?'Ausrüstung wird vorbereitet …':
+     phase==='running'?`${standing} / ${total} Ghoule übrig`:phase==='break'?`Nachschubpause · ${timer} s`:`Erste Welle · ${timer} s`;
+   ghoulBar.value=total?total-standing:0;ghoulBar.max=total||1;
+ }
  let noticeTimer=0;
  function announceGhoul(text,kind){
    clearTimeout(noticeTimer);
@@ -225,7 +234,8 @@ async function start(){
    noticeTimer=setTimeout(()=>{ghoulNotice.hidden=true},kind==='hurt'?1050:kind==='progress'?1600:4100);
    refresh();
  }
- const round=ghoulRound(T,s,world,(x,z)=>floorHeight(x,z,0,false),announceGhoul,audio.creature);
+ const round=ghoulRound(T,s,world,(x,z)=>garden.heightAt(x,z)??floorHeight(x,z,0,false),announceGhoul,audio.creature,
+   {hurt:damagePlayer,hud:paintGhoulHud});
  const geometryQuery=sceneQuery(T,s,player.body),layerContext={mask:1,layer:0};
  function activeLayers(){
    const p=player.body.position;
@@ -257,7 +267,7 @@ async function start(){
  const vitals=playerVitals(),healthUI=$('health-ui'),healthValue=$('health-value'),healthMeter=$('health-meter');
  const hurtUI=$('hurt-vignette'),comfort=matchMedia('(prefers-reduced-motion: reduce)');
  function paintHealth(){
-   healthUI.toggleAttribute('data-live',vitals.hp<100);
+   healthUI.toggleAttribute('data-live',ghoulsEnabled||vitals.hp<100);
    const hp=String(vitals.hp);
    if(healthValue.textContent!==hp){healthValue.textContent=hp;healthMeter.setAttribute('aria-valuenow',hp);
      healthMeter.style.setProperty('--hp',vitals.hp*.01);}
@@ -302,7 +312,7 @@ async function start(){
  const touchEquipment=bindTouchEquipment({fireButton:$('touch-fire'),switchButton:$('touch-weapon'),reloadButton:$('touch-reload'),
    weaponName:$('touch-weapon-name'),viewmodel,enabled:()=>controls()&&isTouch()});
  const pickups=weaponPickups(T,viewmodel,wc,chapter,geometryQuery,s,floorHeight,world,garden.festival.archive,
-   {worldAt:localWorld,onLand:(at,kind)=>audio.shotContact(at,kind,'surface')});
+   {worldAt:localWorld,onLand:(at,kind)=>audio.shotContact(at,kind,'surface'),allowRestock:()=>!ghoulsEnabled});
  const portalAction=$('portal-action'),portalText=$('portal-text');
  const caption=$('moosfunk-caption');
  const questNotice=$('quest-notice'),questResult=$('quest-result'),chokeAt=new T.Vector3(),chokeFrom=new T.Vector3();
@@ -469,7 +479,7 @@ async function start(){
    if(access||player.motion.climbing)return access??null;
    if(upper.inside(pos))return gearAt();
    const {layer,mask}=activeLayers();
-   const target=(layer===0?(fountain.find?.target(c,geometryQuery)??garden.festival.target(c,geometryQuery,mask,pos)):null)
+   const target=(layer===0?((ghoulsEnabled?round.supplyTarget(c,geometryQuery):null)??fountain.find?.target(c,geometryQuery)??garden.festival.target(c,geometryQuery,mask,pos)):null)
      ??pickups.target(c,mask,layer)??chapter.target(pos,look)??moosfunk.target(pos,look)??wc.target(pos,look);
    // The console's interaction cone is broader than its face. Focus on
    // Edda takes priority, without making the tape deck itself unavailable.
@@ -501,6 +511,11 @@ async function start(){
    if(!controls())return;
    const now=performance.now();names.sample(now,true);
    const local=localTarget();
+   if(local?.action==='survival-ammo'){
+     const item=round.collect(local);
+     if(item){viewmodel.giveSupply(item.ammo);announceGhoul(item.label,'supply');}
+     doorPrompt();refresh();return;
+   }
    if(local?.action==='fountain-quest-pickup'){
      if(fountain.find.collect()){
        showQuest('Hodensack mit 2 Eiern gefunden. Niklas sucht ihn. Zwanni würde ihn vermutlich auch nehmen.');
@@ -654,11 +669,11 @@ async function start(){
      audio.ambience(player.body.position);audio.club(clubMix(player.body.position));
      chapelCue(time,player.body.position);
      orbCue(time,player.body.position);
-     if(ghoulsEnabled){
+     if(ghoulsEnabled&&ghoulsReady){
        if(firstRound&&ghoulsReady&&time>=spawnCheck&&round.inside(player.body.position)){
          spawnCheck=time+600;if(round.begin(player.body.position)){firstRound=false;dirty=true;}
        }
-       if(round.tick(time,player.body.position))dirty=true;
+       if(round.tick(time,player.body.position,activeLayers().layer===0&&controls()))dirty=true;
      }
      const dt=lastDoorTime===null?0:Math.min(.065,(time-lastDoorTime)*.001);lastDoorTime=time;
      const state=hall.update(dt,player.body.position,audio.clubPhase());
@@ -743,12 +758,23 @@ async function start(){
      .catch(error=>console.warn('Ghoul-Vorbereitung fehlgeschlagen; die Szene wird bei Bedarf geladen.',error))
      .finally(()=>{ghoulsReady=true;});
  }
- ghoulOption.addEventListener('change',()=>{if(!started&&ghoulOption.checked)warmGhouls();});
+ ghoulOption.addEventListener('change',()=>{
+   if(started)return;
+   $('start-mode').textContent=ghoulOption.checked?'Survival starten':'Spiel starten';
+   if(ghoulOption.checked)warmGhouls();
+ });
+ function setupSurvival(){
+   round.restart();spawnCheck=0;firstRound=true;
+   viewmodel.survivalKit(SURVIVAL_KIT);
+   player.relocate({...SURVIVAL_SPAWN,y:floorHeight(SURVIVAL_SPAWN.x,SURVIVAL_SPAWN.z)});
+   $('respawn').textContent='Neue Survival-Runde starten';paintHealth();
+   paintGhoulHud({phase:ghoulsReady?'ready':'loading',timer:3});
+ }
  function enterGame(event){
    const first=!started, touch=event.pointerType==='touch'||event.pointerType!=='mouse'&&coarse.matches;
    if(!started){
      started=true;ghoulsEnabled=firstRound=ghoulOption.checked;audio.mode(ghoulsEnabled);
-     if(ghoulsEnabled)warmGhouls();
+     if(ghoulsEnabled){setupSurvival();warmGhouls();}
    }
    audio.play();
    document.body.dataset.state='playing';
@@ -761,7 +787,7 @@ async function start(){
  action.onclick=enterGame;
  $('respawn').onclick=event=>{
    vitals.reset();paintHealth();counterfire.reset();boxing.reset();viewmodel.clearShots();
-   player.relocate({...SPAWN,y:floorHeight(SPAWN.x,SPAWN.z)});
+   if(ghoulsEnabled)setupSurvival();else player.relocate({...SPAWN,y:floorHeight(SPAWN.x,SPAWN.z)});
    names.clear();enterGame(event);refresh();
  };
  $('pause').onclick=()=>pause(true);
