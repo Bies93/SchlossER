@@ -1,3 +1,5 @@
+import {addSchlossplatz} from './schlossplatz.js';
+import {plazaPaving} from './plaza-paving.js';
 import {CITY_FLOOR, PERIMETER, GATES} from './world-layout.js';
 import {addCityFrontage} from './city-frontages.js';
 import {ageMasonry, repeatSet, sharedSet} from './surface-detail.js';
@@ -339,8 +341,10 @@ export function addPerimeter(T,scene,world,finish) {
   }
 
   const plaza=new T.Mesh(planGeometry(T,CITY_FLOOR,-.046,6,[WC_OUTLINE,LAB_OUTLINE,SOUTH_HATCH_OUTLINE]),materials.paving.clone());
+  plazaPaving(plaza.material);
   plaza.material.vertexColors=false;plaza.receiveShadow=true;plaza.name='Schlossplatz • durchgehendes Pflaster';
   root.add(plaza);
+  addSchlossplatz(T,root,world);
   // One continuous paved street line and a paired drainage channel. Each join
   // uses one shared edge to avoid slivers at the two bends.
   const street=[[69,54.5],[63,51.6],[53,50.0],[31,50.0],[0,51.0],[-34,51.5],[-49,53.4],[-59,57.8],[-64,62.0],[-68,66.5]];

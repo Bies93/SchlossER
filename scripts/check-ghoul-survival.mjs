@@ -5,10 +5,10 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {installHumans} from '../src/human-character.js';
 import {collisionWorld} from '../src/collision.js';
-import {addFixedColliders,BOUNDS,PLAYER,insidePerimeter} from '../src/world-layout.js';
+import {addFixedColliders,BOUNDS,PLAYER,SPAWN,insidePerimeter} from '../src/world-layout.js';
 import {sceneQuery} from '../src/scene-query.js';
 import {ghoulRound} from '../src/ghoul-round.js';
-import {SUPPLY_CRATES,SURVIVAL_KIT,SURVIVAL_SPAWN,GHOUL_LIMIT,survivalWave,survivalEnemy} from '../src/ghoul-survival.js';
+import {SUPPLY_CRATES,SURVIVAL_KIT,GHOUL_LIMIT,survivalWave,survivalEnemy} from '../src/ghoul-survival.js';
 import {EQUIPMENT} from '../src/ego-assets.js';
 import {weaponAction} from '../src/weapon-action.js';
 
@@ -25,7 +25,7 @@ for(const spec of EQUIPMENT){
   action.fire(0);action.resetTo(...kit);assert.deepEqual([action.rounds,action.reserve],kit);
   action.addReserve(2);assert.equal(action.reserve,kit[1]+2);
 }
-const p=new T.Vector3(SURVIVAL_SPAWN.x,0,SURVIVAL_SPAWN.z),counts=[],sfx=[],events=[],statuses=[];
+const p=new T.Vector3(SPAWN.x,0,SPAWN.z),counts=[],sfx=[],events=[],statuses=[];
 let damage=0;
 const game=ghoulRound(T,scene,world,floor,(text,kind)=>events.push({text,kind}),(kind,at,variant)=>sfx.push({kind,variant}),
   {hurt:n=>damage+=n,hud:s=>statuses.push(s)});
@@ -34,6 +34,10 @@ assert.equal(game.status().allocated,0,'Normalspiel lädt keine Ghoul-Outfits');
 assert.ok(!world.blocked(p.x,p.z,0));
 await game.prepare({compileAsync:async()=>{}},new T.PerspectiveCamera());
 assert.equal(enemies().length,5);
+assert.ok(!game.inside(p)&&!game.begin(p));
+game.tick(0,p);game.tick(6000,p);
+assert.equal(game.status().state,'idle','Am gemeinsamen Startpunkt läuft kein Countdown');
+p.set(0,0,-25.7);
 assert.ok(enemies().some(o=>o.getObjectByName('Tracht · Filzhut'))&&enemies().some(o=>o.getObjectByName('Kommune · bestickter Aufnäher')));
 assert.ok(game.begin(p));
 const query=sceneQuery(T,scene,null);query.build();

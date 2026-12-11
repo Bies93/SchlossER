@@ -26,7 +26,7 @@ import {addPauli} from './pauli-fountain.js';
 import {makeViewmodel} from './viewmodel.js';
 import {bindTouchEquipment} from './touch-equipment.js';
 import {ghoulRound} from './ghoul-round.js';
-import {SURVIVAL_SPAWN,SURVIVAL_KIT} from './ghoul-survival.js';
+import {SURVIVAL_KIT} from './ghoul-survival.js';
 import {makeAudio} from './audio.js';
 import {addParkStair,wcHeightAt,wcCeilingAt,wcCameraMode,isWcInterior,WC_LAYER} from './park-stair.js';
 import {LAB_LAYER,LAB_CUT,labFloorAt,labCeilingAt,clubMix} from './lab-layout.js';
@@ -128,7 +128,7 @@ async function start(){
    sculptureMaterials(sculptures,finish);
    sculptures.traverse(o=>{if(o.isMesh){o.castShadow=!/Fountain_water|Water_jets|Aerated_spray/i.test(o.name);o.receiveShadow=true}});
    s.add(sculptures);
-   const collar=polishFriedrichMonument(T,sculptures);
+   const collar=polishFriedrichMonument(T,sculptures,humans);
    if(collar)walkSurfaces.push(collar);
  }
  const fundsache=fountainQuest(),fountain=makeFountain(T,s,sculptures,fundsache);
@@ -224,7 +224,7 @@ async function start(){
    ghoulHud.hidden=false;ghoulHud.dataset.phase=phase;
    ghoulWave.textContent=level?`Welle ${level}`:'Ghoul-Survival';
    ghoulCount.textContent=paused?'Zurück in den Schlossgarten':phase==='loading'?'Ausrüstung wird vorbereitet …':
-     phase==='running'?`${standing} / ${total} Ghoule übrig`:phase==='break'?`Nachschubpause · ${timer} s`:`Erste Welle · ${timer} s`;
+     phase==='idle'?'Durch die Schlosshalle in den Garten':phase==='running'?`${standing} / ${total} Ghoule übrig`:phase==='break'?`Nachschubpause · ${timer} s`:`Erste Welle · ${timer} s`;
    ghoulBar.value=total?total-standing:0;ghoulBar.max=total||1;
  }
  let noticeTimer=0;
@@ -757,7 +757,7 @@ async function start(){
  function warmGhouls(){
    ghoulsWarming??=Promise.resolve().then(()=>round.prepare(r,c))
      .catch(error=>console.warn('Ghoul-Vorbereitung fehlgeschlagen; die Szene wird bei Bedarf geladen.',error))
-     .finally(()=>{ghoulsReady=true;});
+     .finally(()=>{ghoulsReady=true;if(ghoulsEnabled&&firstRound)paintGhoulHud({phase:'idle'});});
  }
  ghoulOption.addEventListener('change',()=>{
    if(started)return;
@@ -767,9 +767,8 @@ async function start(){
  function setupSurvival(){
    round.restart();spawnCheck=0;firstRound=true;
    viewmodel.survivalKit(SURVIVAL_KIT);
-   player.relocate({...SURVIVAL_SPAWN,y:floorHeight(SURVIVAL_SPAWN.x,SURVIVAL_SPAWN.z)});
    $('respawn').textContent='Neue Survival-Runde starten';paintHealth();
-   paintGhoulHud({phase:ghoulsReady?'ready':'loading',timer:3});
+   paintGhoulHud({phase:ghoulsReady?'idle':'loading'});
  }
  function enterGame(event){
    const first=!started, touch=event.pointerType==='touch'||event.pointerType!=='mouse'&&coarse.matches;
@@ -788,7 +787,8 @@ async function start(){
  action.onclick=enterGame;
  $('respawn').onclick=event=>{
    vitals.reset();paintHealth();counterfire.reset();boxing.reset();viewmodel.clearShots();
-   if(ghoulsEnabled)setupSurvival();else player.relocate({...SPAWN,y:floorHeight(SPAWN.x,SPAWN.z)});
+   player.relocate({...SPAWN,y:floorHeight(SPAWN.x,SPAWN.z)});
+   if(ghoulsEnabled)setupSurvival();
    names.clear();enterGame(event);refresh();
  };
  $('pause').onclick=()=>pause(true);

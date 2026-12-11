@@ -37,6 +37,7 @@ function positionPatch(shader,normals=false){
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
     ${names}
     float palHash(vec2 p){return fract(sin(dot(p,vec2(87.53,31.19)))*41762.297);}
+    float palBell(float x){return exp(-x*x);}
     float palNoise(vec2 p){
       vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
       return mix(mix(palHash(i),palHash(i+vec2(1,0)),f.x),mix(palHash(i+vec2(0,1)),palHash(i+1.),f.x),f.y);
@@ -80,9 +81,18 @@ function stoneShader(material,role){
       float joint=(base*course*.40+(1.-base)*fineJoint*.11)*upright*min(1.,pier);
       if(role>.5)joint*=.29;
       float underEave=smoothstep(15.01,16.31,py)*(1.-smoothstep(16.38,16.61,py));
-      float belt=exp(-pow((py-4.55)*4.7,2.))*min(1.,pier);
-      float sill=exp(-pow((py-5.88)*6.7,2.))*.48+exp(-pow((py-10.95)*7.8,2.))*.48;
-      float weather=(underEave*.38+belt*.36+sill*.24)*(1.-repair*.54);
+      float belt=palBell((py-4.55)*4.7)*min(1.,pier);
+      float sill=palBell((py-5.88)*6.7)+palBell((py-10.95)*7.8)+palBell((py-1.10)*8.);
+      float weather=(underEave*.45+belt*.38+sill*.12)*(1.-repair*.54);
+      // The window stools shelter the wall, with a streak of run-off at each end.
+      if(pz>9.1&&px<33.2&&py<16.45&&role<2.5){
+        float axis=px<6.7?min(abs(px-4.895),abs(px-.8)):abs(mod(px-6.66,3.33)-1.665);
+        float below=py<2.?1.11-py:py<7.?5.85-py:10.99-py;
+        float runoff=palBell((axis-.90)*6.)*smoothstep(-.05,.11,below)*exp(-max(0.,below)*1.6);
+        weather+=upright*(.31*runoff*(.3+streak)+.16*sill*(1.-smoothstep(.85,1.14,axis)));
+        weather+=.15*palBell((axis-1.28)*9.)*smoothstep(4.5,5.,py)*upright;
+        stone*=mix(vec3(1.015,.995,.934),vec3(1.105,1.026,.916),coarse);
+      }
       weather+=(base*.038+foot*.24)*(.45+.72*streak);
       float faces=(.87+tile*.24+coarse*.095)*(.955+grit*.087);
       if(role>.5&&role<1.5){
@@ -105,7 +115,7 @@ function stoneShader(material,role){
       roughnessFactor=clamp(roughnessFactor+coarse*.092-.04+patina*.05,.73,.98);
     `);
   };
-  material.customProgramCacheKey=()=> 'erl-palace-exterior-stone-v3-'+role;
+  material.customProgramCacheKey=()=> 'erl-palace-exterior-stone-v4-'+role;
 }
 
 function glassShader(mat){
@@ -114,12 +124,21 @@ function glassShader(mat){
     positionPatch(shader);
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
        float sheet=palHash(floor(vec2(palaceP.x+palaceP.z*.74,palaceP.y)*vec2(1.64,1.27)));
-       diffuseColor.rgb*=.88+sheet*.30;
+       vec3 ray=normalize(palaceP-cameraPosition);
+       float u=palaceP.x+ray.x*21.+(sheet-.5)*.24;
+       float skyline=abs(fract(u*.13)-.5);
+       float sky=smoothstep(.04,.087,ray.y+.022*sheet+.09*skyline-.039*palHash(vec2(floor(u*.13),1.)));
+       vec3 horizon=mix(vec3(.091,.059,.049),vec3(.17,.234,.32),sky);
+       float bay=abs(palaceP.x)<6.7?round(palaceP.x*.21):round(palaceP.x/3.33-.5);
+       float room=palHash(vec2(bay,floor((palaceP.y+.18)*.20)));
+       float drape=smoothstep(.73,.85,room)*(.76+.24*sin(35.*palaceP.x));
+       diffuseColor.rgb=diffuseColor.rgb*(.62+sheet*.29)+horizon*(.38+.34*sheet);
+       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.233,.175,.112),drape*.64);
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
        roughnessFactor=clamp(roughnessFactor+(sheet-.5)*.16,.25,.43);
     `);
   };
-  mat.customProgramCacheKey=()=> 'erl-palace-exterior-skyglass-v3';
+  mat.customProgramCacheKey=()=> 'erl-palace-exterior-skyglass-v4';
 }
 
 // The main hipped surface uses four continuous slopes instead of tens of

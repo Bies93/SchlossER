@@ -1,4 +1,3 @@
-export const SURVIVAL_SPAWN=Object.freeze({x:0,z:-25.7,yaw:0,pitch:.10});
 export const GHOUL_LIMIT=20;
 
 export const SURVIVAL_KIT=Object.freeze({

@@ -3,6 +3,7 @@ import {addOrangery} from './orangery.js';
 import {gardenMaterials} from './surface-detail.js';
 import {addBenches} from './garden-assets.js';
 import {planBeds,addBeds} from './parterre.js';
+import {PLAZA_TREES} from './schlossplatz.js';
 import {plantGarden} from './vegetation.js';
 import {pathNetwork,gardenTerrain} from './garden-ground.js';
 import {planGeometry} from './perimeter.js';
@@ -146,7 +147,7 @@ export function addGarden(T, scene, world, finish) {
   const wcLink=new T.Mesh(planGeometry(T,[[join,wcBack],[wcSide,wcBack],
     [wcSide,wcBack+2.055],[join,wcBack+2.055]],-.017,1),gravel);
   wcLink.name='Seitlicher Weg zum WC';wcLink.receiveShadow=true;group.add(wcLink);floors.push(wcLink);
-  const plants=plantGarden(T,group,world,sites,(x,z)=>{
+  const plants=plantGarden(T,group,world,[...sites,...PLAZA_TREES],(x,z)=>{
     const puddle=((x-BERG_POOL.x)/(BERG_POOL.rx+.24))**2+((z-BERG_POOL.z)/(BERG_POOL.rz+.24))**2;
     if(puddle<1||Math.hypot(x-WEATHER_ZERO.x,z-WEATHER_ZERO.z)<.76)return 0;
     if(z>-17.35||!insidePerimeter(x,z)||parkFacadeClearance(x,z,.5)||
@@ -161,7 +162,7 @@ export function addGarden(T, scene, world, finish) {
     const verge=Math.max(.25,Math.min(1,(edge+.04)*2.37));
     const tread=festivalClear(x,z,-.45)?.66:Math.hypot(x-GREY_SITE.x,z-GREY_SITE.z)<1.10?.19:1;
     return (formal?.92+patch*.07:.78+patch*.20)*verge*(wall<1.4?.68:1)*tread;
-  },terrain.height,shrubs);
+  },(x,z)=>z>10?-.046:terrain.height(x,z),shrubs);
   const flowers=addBeds(T,group,terrain.height,beds);
   const verge=addPathVerge(T,group,network,terrain.height,(x,z)=>!noBergProps(x,z,.34)&&!festivalClear(x,z,.24)&&!beds.atBed(x,z,.14)&&
     !chapterContains(CHAPTER_CUT,x,z,.35)&&!monumentClear(x,z,.20)&&!parkFacadeClearance(x,z,.15));

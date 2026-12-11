@@ -187,7 +187,7 @@ function portalPlanters(T,root){
   // show modest terracotta planters at the entrance, out of the clear span.
   const matte=(color,side=T.FrontSide)=>new T.MeshStandardMaterial({color,side,roughness:.86});
   const materials={clay:matte(0xae6e50),rim:matte(0xbf8869),soil:matte(0x41332b),stem:matte(0x675341),
-    leaf0:matte(0x35512e,T.DoubleSide),leaf1:matte(0x4b6639,T.DoubleSide),leaf2:matte(0x627b48,T.DoubleSide)};
+    petal:matte(0xe15072,T.DoubleSide),rose:matte(0x9f2143,T.DoubleSide),leaf0:matte(0x35512e,T.DoubleSide),leaf1:matte(0x4b6639,T.DoubleSide),leaf2:matte(0x627b48,T.DoubleSide)};
   const k=architectureKit(T,root,materials),rand=randomSource(51447);
   const V=(x,y,z)=>new T.Vector3(x,y,z),up=V(0,1,0),center=V(0,0,0),rot=new T.Quaternion();
   const pot=new T.LatheGeometry([[.0,.029],[.21,.029],[.235,.062],[.24,.106],[.281,.348],[.29,.379],
@@ -195,9 +195,12 @@ function portalPlanters(T,root){
   const soil=new T.CylinderGeometry(.251,.218,.027,19),lip=new T.TorusGeometry(.278,.020,8,22);
   lip.rotateX(Math.PI/2);
   const branch=new T.CylinderGeometry(.014,.028,1,6),matrix=new T.Matrix4();
-  for(const d of Object.values(PORTALS))for(const side of [-1,1]){
-    const px=side*(d.side>0?2.27:2.16),pz=d.z+d.side*(d.side>0?.83:.90),base=-.043;
-    const height=side>0?1.02:.82;
+  const sites=Object.values(PORTALS).map(d=>[d.side>0?2.27:2.16,d.z+d.side*(d.side>0?.83:.90)]);
+  sites.push([4.90,13.07],[8.33,10.22],[15,10.22],[24.98,10.22],[31.63,10.22]);
+  const petal=new T.SphereGeometry(1,5,3);
+  for(const [x,pz] of sites)for(const side of [-1,1]){
+    const px=side*x,base=-.073;
+    const height=x<3?(side>0?1.02:.82):.57+rand()*.16;
     k.geometry('clay',pot,matrix.makeTranslation(px,base,pz));
     k.geometry('rim',lip,matrix.makeTranslation(px,.429+base,pz));
     k.geometry('soil',soil,matrix.makeTranslation(px,.390+base,pz));
@@ -207,7 +210,13 @@ function portalPlanters(T,root){
       const delta=tip.clone().sub(origin),len=delta.length();
       center.copy(origin).lerp(tip,.5);rot.setFromUnitVectors(up,delta.normalize());
       k.geometry('stem',branch,matrix.compose(center,rot,V(.50,len,.50)));
-      for(let j=0;j<11;j++){
+      if(pz>0)for(let f=0;f<10;f++){
+        const angle=f*2.39996,dx=Math.cos(angle),dz=Math.sin(angle),r=.068*Math.sqrt(f/10);
+        const c=tip.clone().add(V(r*dx,.066-.060*(f/10),r*dz));
+        const q=new T.Quaternion().setFromEuler(new T.Euler(.6*dz,angle,-.6*dx));
+        k.geometry(f%3?'petal':'rose',petal,matrix.compose(c,q,V(.036,.024,.030)));
+      }
+      for(let j=0;j<16;j++){
         const angle=a+j*2.39996,dx=Math.cos(angle),dz=Math.sin(angle),b=origin.clone().lerp(tip,.40+rand()*.62);
         const width=.022+rand()*.025,span=.080+rand()*.056;
         const m=b.clone().add(V(dx*span*.49,.044+rand()*.024,dz*span*.49)),t=b.clone().add(V(dx*span,.031,dz*span));
@@ -218,10 +227,47 @@ function portalPlanters(T,root){
       }
     }
   }
-  k.flush('Schlossportale · Terrakotta und Laub');[pot,soil,lip,branch].forEach(g=>g.dispose());
+  k.flush('Schlossportale · Terrakotta und Laub');[pot,soil,lip,branch,petal].forEach(g=>g.dispose());
+}
+
+function westWingDetails(T,root,M){
+  const zinc=new T.MeshStandardMaterial({color:0x738079,roughness:.58,metalness:.45});
+  const k=architectureKit(T,root,{...M,zinc});
+  const mat=new T.Matrix4(),v=(x,y,z)=>new T.Vector3(x,y,z);
+  const post=new T.CylinderGeometry(1,1,1,16),band=new T.TorusGeometry(.081,.012,6,16).rotateX(Math.PI/2);
+  for(const sign of [-1,1]){
+    for(const axis of [9.99,26.64]){
+      const x=axis*sign,z=9.752;
+      const path=new T.CatmullRomCurve3([v(x,.04,z),v(x,14.93,z),v(x,15.28,z+.04),v(x,15.64,z+.33),v(x,16.14,z+.33),v(x,16.29,z)]);
+      const pipe=new T.TubeGeometry(path,64,.074,12,false);
+      k.geometry('zinc',pipe,mat.identity());pipe.dispose();
+      k.geometry('metal',post,mat.makeScale(.090,1.05,.090).setPosition(x,.49,z));
+      for(const y of [.14,1.02,3.8,5.04,7.83,10.41,13.43,14.88]){
+        k.geometry('metal',band,mat.makeTranslation(x,y,z));
+        k.box('zinc',q,x-.024,x+.024,y-.026,y+.026,9.25,z);
+      }
+    }
+    // Projected drip lips, twin consoles and small hanging drops beneath the sills.
+    for(let i=0;i<8;i++){
+      const x=sign*(8.325+i*3.33);
+      for(const y of [1.19,5.902,11.199]){
+        k.box('seam',q,x-.964,x+.964,y-.015,y+.009,9.284,9.549);
+        k.box('cut',q,x-.98,x+.98,y-.068,y-.015,9.46,9.561);
+        for(const s of [-1,1]){
+          const u=x+s*.737;
+          k.box('cut',q,u-.115,u+.115,y-.212,y-.122,9.248,9.502);
+          k.box('cut',q,u-.085,u+.085,y-.304,y-.212,9.251,9.419);
+          k.box('cut',q,u-.058,u+.058,y-.35,y-.304,9.252,9.383);
+        }
+      }
+    }
+  }
+  k.flush('Westflügel · Wasserschläge, Konsolen und Zinkrohre');
+  post.dispose();band.dispose();
 }
 
 export function addPortalFacade(T,root,M){
+  westWingDetails(T,root,M);
   pairedWindows(T,root,M,1);pairedWindows(T,root,M,-1);eastMasonry(T,root,M);
   const k=architectureKit(T,root,M);
   for(const d of Object.values(PORTALS)){

@@ -1,3 +1,4 @@
+import {portraitSource,sculptFriedrich} from './friedrich-sculpt.js';
 import {architectureKit} from './architecture-kit.js';
 
 // Friedrich III on the Schlossplatz. All metric dimensions and materials in
@@ -28,9 +29,10 @@ vec3 friedBump(vec3 n,vec3 surf,float h,float bump){
 `;
 
 function weathered(T,type){
-  const bronze=type==='bronze'||type==='chased';
+  const mantle=type==='mantle',bronze=type==='bronze'||type==='chased'||mantle;
   const crown=type==='crown',paving=type==='paving',base=type==='base',chased=type==='chased';
   const m=new T.MeshStandardMaterial({name:'Friedrich · '+type,color:0xffffff,roughness:bronze?.58:.83,metalness:bronze?.58:0});
+  if(mantle)m.side=T.DoubleSide;
   m.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 friedPos;')
       .replace('#include <begin_vertex>','#include <begin_vertex>\nfriedPos=(modelMatrix*vec4(transformed,1.)).xyz-vec3(0.,0.,31.);');
@@ -52,11 +54,15 @@ function weathered(T,type){
           float seams=smoothstep(.53,.72,stain)*smoothstep(.30,.55,abs(fp.x))*.13;
           float broad=smoothstep(.09,.24,fp.z)*(1.-smoothstep(5.38,5.8,fp.y))*smoothstep(4.9,5.3,fp.y);
           float oxide=clamp(.29+wash*.46+shade*.10+wig+seams-broad*.12${chased?'-.09':''},.17,.98);
-          vec3 bare=mix(vec3(.045,.058,.052),vec3(.087,.100,.084),macro);
-          vec3 aged=mix(vec3(.062,.175,.153),vec3(.112,.263,.235),shade);
-          diffuseColor.rgb=mix(bare,aged,oxide)*(.89+.16*pore+.16*shot);
-          float friedRough=clamp(.41+oxide*.31+(.5-pore)*.15,.32,.89);
-          float friedMetal=mix(.75,.18,oxide);
+          float edge=pow(1.-clamp(dot(normalize(vNormal),normalize(vViewPosition)),0.,1.),3.);
+          float spot=smoothstep(.43,.76,pore*.35+shot*.23+stain*.42);
+          oxide=clamp(oxide+.18*(spot-.45)+.08*edge,.07,.95);
+          vec3 bare=mix(vec3(.057,.053,.039),vec3(.139,.134,.097),macro);
+          vec3 aged=mix(vec3(.048,.146,.119),vec3(.174,.378,.299),shade*.77+spot*.23);
+          diffuseColor.rgb=mix(bare,aged,oxide)*(.86+.14*pore+.14*shot);
+          diffuseColor.rgb*=${chased?'1.25':mantle?'.81':'1.'}*(.87+.25*max(upN.y,0.)+.17*smoothstep(5.9,6.21,fp.y));
+          float friedRough=clamp(.30+oxide*.36+(.5-pore)*.18,.27,.87);
+          float friedMetal=mix(.72,.20,oxide);
         `:`
           vec3 mineral=mix(vec3(.288,.303,.291),vec3(.530,.519,.475),macro*.49+.32);
           float quartz=smoothstep(.57,.82,shot*.78+pore*.22);
@@ -68,6 +74,13 @@ function weathered(T,type){
           diffuseColor.rgb=mineral*(.94+quartz*.28-fleck*.43)*mix(vec3(1.),vec3(.64,.66,.53),runoff);
           diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.66,.85,.68),copper);
           ${paving?'diffuseColor.rgb*=.82;':''}
+          vec2 plane=abs(upN.y)>.62?fp.xz:abs(upN.z)>.65?fp.xy:fp.zy;
+          float grit=friedHash(vec3(floor(plane*285.),17.));
+          float grain=(1.-smoothstep(.002,.012,d))*(grit-.5);
+          float bed=exp(-abs(fp.y-.727)*18.)+.83*exp(-abs(fp.y-2.606)*6.);
+          float streak=smoothstep(.40,.76,friedNoise(vec3(plane.x*26.,fp.y*1.6,2.1)));
+          diffuseColor.rgb*=(.98+.49*grain+.23*(shot-.5)-.14*bed-.12*streak*runoff);
+          diffuseColor.rgb*=mix(vec3(1.),vec3(.49,.65,.55),streak*smoothstep(2.15,3.2,fp.y)*.45);
           float friedRough=clamp(.78+.13*pore+.13*runoff-quartz*.07,.66,.96);
         `}
       `)
@@ -107,21 +120,22 @@ const INSCRIPTION=[
 ];
 
 function letters(T,rows){
-  const w=768,h=640,mapCanvas=document.createElement('canvas'),reliefCanvas=document.createElement('canvas');
+  const w=1536,h=1280,mapCanvas=document.createElement('canvas'),reliefCanvas=document.createElement('canvas');
   for(const a of [mapCanvas,reliefCanvas]){a.width=w;a.height=h;}
   const c=mapCanvas.getContext('2d'),r=reliefCanvas.getContext('2d');
   r.fillStyle='#141414';r.fillRect(0,0,w,h);
   c.textAlign=r.textAlign='center';c.textBaseline=r.textBaseline='middle';
-  const stride=82,y0=(h-(rows.length-1)*stride)/2;
+  const stride=168,y0=(h-(rows.length-1)*stride)/2;
   rows.forEach(([str,k],i)=>{
-    const y=y0+i*stride,font=`bold ${Math.round(k*54)}px Georgia, Cambria, serif`;
+    const y=y0+i*stride,font=`bold ${Math.round(k*110)}px "Bahnschrift Condensed", "Arial Narrow", sans-serif`;
     c.font=r.font=font;
     const rim=c.createLinearGradient(0,y-27,0,y+27);
     rim.addColorStop(0,'#52584c');rim.addColorStop(.31,'#414d45');rim.addColorStop(.70,'#39413b');rim.addColorStop(1,'#262d28');
-    c.strokeStyle='#373933';c.lineWidth=3.0;c.lineJoin='round';c.strokeText(str,w/2,y,712);
-    c.fillStyle=rim;c.fillText(str,w/2,y,712);
-    r.strokeStyle='#707070';r.lineWidth=2.8;r.lineJoin='round';r.strokeText(str,w/2,y,712);
-    r.fillStyle='#bdbdbd';r.fillText(str,w/2,y,712);
+    c.fillStyle='#37342b';c.fillText(str,w/2+6,y+9,1424);
+    c.strokeStyle='#8c8266';c.lineWidth=4;c.lineJoin='round';c.strokeText(str,w/2,y,1424);
+    c.fillStyle=rim;c.fillText(str,w/2,y,1424);
+    r.strokeStyle='#707070';r.lineWidth=4;r.lineJoin='round';r.strokeText(str,w/2,y,1424);
+    r.fillStyle='#bdbdbd';r.fillText(str,w/2,y,1424);
   });
   const map=new T.CanvasTexture(mapCanvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   const bumpMap=new T.CanvasTexture(reliefCanvas);bumpMap.anisotropy=4;
@@ -166,15 +180,16 @@ function pedestal(T,root){
   return collar;
 }
 
-// Keep the existing face, armour and asymmetric cape. Remove the three
+// Retain the original stance and cape. Remove the three
 // standalone meshes that made up the misplaced, inflated document, then
 // trim the hand-only faces below the vambraces. The seed GLB stays intact.
-function restoreCore(T,o){
+function restoreCore(T,o,portrait){
   const old=o.geometry,indices=old.index;
   if(!indices||indices.count!==59457||old.attributes.position.count!==10592)return false;
   const v=old.attributes.position,dst=[];
   for(let i=0;i<indices.count;i+=3){
     const tri=i/3, a=indices.getX(i),b=indices.getX(i+1),c=indices.getX(i+2);
+    if(portrait&&Math.max(v.getY(a),v.getY(b),v.getY(c))>6.016)continue;
     if(tri>=18813&&tri<19771)continue;
     if(tri<4244){
       const x=(v.getX(a)+v.getX(b)+v.getX(c))/3,y=(v.getY(a)+v.getY(b)+v.getY(c))/3;
@@ -216,7 +231,7 @@ function loft(T,k,kind,rows,sides=10,caps=true){
   k.geometry(kind,g,new T.Matrix4());g.dispose();
 }
 
-function sculptureDetails(T,root,body,bronze,chased){
+function sculptureDetails(T,root,bronze,chased){
   const k=architectureKit(T,root,{bronze,chased}), flow=(rows,m='bronze',n=10,caps=true)=>loft(T,k,m,rows,n,caps);
   function hand(sign){
     const R=sign<0, x=R?-.473:.558, w=R?4.840:4.844,z=R?.222:.244;
@@ -279,45 +294,22 @@ function sculptureDetails(T,root,body,bronze,chased){
   flow([[.582,4.540,.243,.007],[.573,4.466,.213,.007],[.556,4.404,.230,.006],[.551,4.365,.250,.005]],'chased',8);
   flow([[.590,4.546,.239,.006],[.583,4.452,.198,.006],[.577,4.414,.214,.005],[.57,4.344,.243,.003]],'chased',8);
 
-  // Reinforce two characteristic edges in the old sculpt without
-  // projecting a photograph: chased sash trim and armour fastenings.
-  const caster=new T.Raycaster(new T.Vector3(),new T.Vector3(0,0,-1),0,1.2);
-  body.updateWorldMatrix(true,false);
-  const surface=(x,y)=>{caster.ray.origin.set(x,y,origin+.91);return caster.intersectObject(body,false)[0]?.point.z-origin;};
-  for(const d of [0,.029]){
-    const strip=[];
-    for(let i=0;i<=30;i++){
-      const x=-.232+i*.0195, y=5.224+.65*(x+.232)+d+.055*Math.sin(i/30*Math.PI);
-      const z=surface(x,y);if(Number.isFinite(z))strip.push([x,y,z+.004,.0042]);
-    }
-    if(strip.length>2)flow(strip,'chased',7);
-  }
-  for(const sign of [-1,1])for(let j=0;j<4;j++){
-    const x=sign*(.165+j*.014),y=4.78-.098*j,z=surface(x,y);
-    if(Number.isFinite(z))flow([[x,y,z-.005,.011],[x,y,z+.003,.011],[x,y,z+.008,.007]],'chased',9);
-  }
-  // Curved cap seams and knee trim are shallow cast detail, traced over
-  // the existing armour to avoid altering Schwanthaler's silhouette.
-  for(const [cx,cy,dx,dy] of [[.482,5.48,.075,.054],[-.477,5.18,.059,.038],[-.224,4.155,.087,.081],[.278,4.144,.082,.074]]){
-    const welt=[];
-    for(let i=0;i<=20;i++){
-      const a=Math.PI*i/20,x=cx+Math.cos(a)*dx,y=cy-Math.sin(a)*dy,z=surface(x,y);
-      if(Number.isFinite(z))welt.push([x,y,z+.003,.0043]);
-    }
-    if(welt.length>2)flow(welt,'chased',7);
-  }
   k.flush('Nachmodellierte Hand, Urkunde und Ziselierung');
 }
 
-export function polishFriedrichMonument(T,sculptures){
+export function polishFriedrichMonument(T,sculptures,humans){
   const body=sculptures.getObjectByName('Friedrich_Denkmal_ERL42_Sculpted_bronze');
   const iron=sculptures.getObjectByName('Friedrich_Denkmal_ERL4_Wrought_iron');
   const foot=sculptures.getObjectByName('Friedrich_Denkmal_ERL4_Monument_granite');
   if(!body||!iron||!foot)return;
   const root=new T.Group();root.name='Friedrich-Denkmal · Restaurierung Schlossplatz';sculptures.add(root);
   const bronze=weathered(T,'bronze'),chased=weathered(T,'chased');
-  const reworked=restoreCore(T,body);body.material=bronze;
+  const skin=portraitSource(humans),reworked=restoreCore(T,body,skin);body.material=bronze;
   iron.visible=false;iron.castShadow=false;foot.visible=false;foot.castShadow=false;
-  if(reworked)sculptureDetails(T,root,body,bronze,chased);
+  if(reworked){
+    sculptureDetails(T,root,bronze,chased);
+    const recess=new T.MeshStandardMaterial({color:0x182720,roughness:.65,metalness:.39});
+    sculptFriedrich(T,root,skin,{bronze,chased,recess,mantle:weathered(T,'mantle')},origin);
+  }
   return pedestal(T,root);
 }

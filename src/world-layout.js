@@ -64,6 +64,7 @@ export const GARDEN_GATES = {
 // Pole colliders and the geometry/light centres all derive from these points.
 export const LAMP_SITES = [
   {type:'wall',x:-3.35,z:13.26,y:3.24}, {type:'wall',x:3.35,z:13.26,y:3.24},
+  {x:-18.5,z:20.9}, {x:18.5,z:20.9}, {x:-18.5,z:36.4}, {x:18.5,z:36.4},
   {x:16,z:47.8}, {x:-20.5,z:51.1}, {x:58,z:48.2}, {x:-58.4,z:55.8},
   {x:42.8,z:-5.1}, {x:-42.5,z:-10.8}, {x:-41.7,z:-29.2},
   {x:16.6,z:-62.8}, {x:-17.2,z:-60.4}, {x:-3.1,z:-87.0},

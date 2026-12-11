@@ -376,7 +376,7 @@ export function plantGarden(T,group,world,treeSites,coverage,height,shrubSites=[
       batch(T,group,bin.records,g,leaf,'Parkrand · lockeres Unterholz')
     ]});
   }
-  const turf=plantParkTurf(T,group,coverage,height,roots);
+  const turf=coverage?plantParkTurf(T,group,coverage,height,roots):()=>{};
   let lastX=Infinity,lastZ=Infinity,lastQuality;
   return (position,time,quality)=>{
     sway.value=time*.001;
