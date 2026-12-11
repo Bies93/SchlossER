@@ -5,7 +5,8 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {NPCS} from '../src/npc-lines.js';
 import {NPC_VOICE_FILES} from '../src/npc-voice-assets.js';
-import {fountainQuest,addFountainFind} from '../src/fountain-quest.js';
+import {makeFountain} from '../src/fountain.js';
+import {fountainQuest} from '../src/fountain-quest.js';
 import {sceneQuery} from '../src/scene-query.js';
 import {addFixedColliders,BOUNDS,PLAYER,insidePerimeter} from '../src/world-layout.js';
 import {collisionWorld} from '../src/collision.js';
@@ -32,9 +33,8 @@ globalThis.self=globalThis;globalThis.createImageBitmap=async()=>({width:1,heigh
 const glb=await readFile(new URL('../assets/skulpturen.glb',import.meta.url));
 const {scene:sculptures}=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   .parseAsync(glb.buffer.slice(glb.byteOffset,glb.byteOffset+glb.byteLength),'');
-sculptures.traverse(o=>{if(/Fountain_water|Water_jets|Aerated_spray/i.test(o.name))o.visible=false;});
 const s=new T.Scene();s.add(sculptures);
-const find=addFountainFind(T,s,.379,fountainQuest()),cam=new T.PerspectiveCamera();
+const {find}=makeFountain(T,s,sculptures,fountainQuest()),cam=new T.PerspectiveCamera();
 const query=sceneQuery(T,s,null);query.build();
 const world=collisionWorld(BOUNDS,PLAYER.radius,insidePerimeter);addFixedColliders(world);
 cam.position.set(-3.24,PLAYER.eye,-36.80);

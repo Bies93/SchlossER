@@ -1,3 +1,5 @@
+import {fountainMirror} from './fountain-mirror.js';
+import {fountainRelief} from './fountain-relief.js';
 import {LIGHTING} from './lighting.js';
 import {LAMP_SITES} from './world-layout.js';
 import {addFountainCarving} from './fountain-carving.js';
@@ -5,12 +7,18 @@ import {addFountainFind} from './fountain-quest.js';
 
 const CY=-47,Y=.379,STADIUM=4.75,R=9.129;
 const streams=[
-  [-9.15,-47.10,-.31,.42,3.56],[9.13,-47.0,.29,.47,3.75],
+  [-9.15,-47.10,-.31,.42,4.59],[9.13,-47.0,.29,.47,4.76],
   [-9.25,-46.92,-.63,1.03,.45],[9.15,-47.15,.73,-.92,.54],
   [-9.06,-47.10,.44,-.93,.39],[9.13,-46.91,-.49,1.08,.43]
 ];
+// Narrow spillways below the four stone shells, with separate take-off
+// velocities for the sheets that break away at the lip.
+for(let j=0;j<4;j++)for(const n of [-1,0,1]){
+  const a=j*Math.PI/2,s=Math.sin(a),c=Math.cos(a),r=1.53-.19*Math.abs(n);
+  streams.push([3.17*s+n*.072*c,CY+3.17*c-n*.072*s,r*s+n*.123*c,r*c-n*.123*s,0,4.024]);
+}
 
-export function makeFountain(T,scene,original,quest){
+export function makeFountain(T,scene,original,quest,humans){
   if(!original)return {tick:()=>false,setPreset(){}};
   const group=new T.Group();group.name='Hugenottenbrunnen · Wasserregie';
   let basinFound=false;
@@ -25,6 +33,7 @@ export function makeFountain(T,scene,original,quest){
   scene.add(group);
   const find=quest?addFountainFind(T,group,Y,quest):null;
   addFountainCarving(T,group,original,CY,Y);
+  fountainRelief(T,group,original,CY,humans);
   const t={value:0}, lamps={value:0}, night={value:0}, tint={value:new T.Color(0xd8e7e4)};
   const lightSites=LAMP_SITES.filter(p=>Math.abs(p.x)<19&&p.z<-50&&p.z>-68).slice(0,2);
   const lm=lightSites.map(p=>new T.Vector3(p.x,3.21,p.z));
@@ -34,8 +43,10 @@ export function makeFountain(T,scene,original,quest){
   edge.absarc(STADIUM,0,R,-Math.PI/2,Math.PI/2,false);edge.lineTo(-STADIUM,R);
   edge.absarc(-STADIUM,0,R,Math.PI/2,Math.PI*1.5,false);edge.closePath();
   const geo=new T.ShapeGeometry(edge,45);geo.rotateX(-Math.PI/2);
-  const surface=new T.MeshPhysicalMaterial({color:0x334b3c,roughness:.198,metalness:0,ior:1.333,envMapIntensity:1.15});
+  const mirror=fountainMirror(T,scene,Y,CY);
+  const surface=new T.MeshPhysicalMaterial({color:0x40655f,roughness:.168,metalness:0,ior:1.333,envMapIntensity:.74});
   surface.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,mirror.uniforms);
     s.uniforms.erlWaterTime=t;s.uniforms.erlLamp=lamps;s.uniforms.erlNight=night;
     s.uniforms.erlLumA={value:lm[0]};s.uniforms.erlLumB={value:lm[1]};
     s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 erlWaterWorld;')
@@ -44,6 +55,19 @@ export function makeFountain(T,scene,original,quest){
       varying vec3 erlWaterWorld;
       uniform float erlWaterTime,erlLamp,erlNight;
       uniform vec3 erlLumA,erlLumB;
+      uniform sampler2D poolImage;
+      uniform float poolEnabled;
+      uniform mat4 poolClip;
+      float poolHash(vec2 q){
+        vec3 a=fract(vec3(q.xyx)*vec3(.1031,.11369,.13787));
+        a+=dot(a,a.yzx+19.19);
+        return fract((a.x+a.y)*a.z);
+      }
+      float poolNoise(vec2 p){
+        vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+        return mix(mix(poolHash(i),poolHash(i+vec2(1.,0.)),f.x),
+          mix(poolHash(i+vec2(0.,1.)),poolHash(i+1.),f.x),f.y);
+      }
       vec2 rings(vec2 p,vec2 origin,float k){
         vec2 q=p-origin;
         float r=length(q), phase=r*30.0-erlWaterTime*7.8+k;
@@ -59,7 +83,10 @@ export function makeFountain(T,scene,original,quest){
         vec2 q=vec2(max(0.0,abs(p.x)-4.75),p.y+47.0);
         float rim=smoothstep(7.74,9.16,length(q));
         float line=smoothstep(9.045,9.129,length(q));
-        float bed=.53+.32*sin(p.x*1.38+p.y*1.76)+.15*sin(p.x*4.1-p.y*3.4);
+        float bed=poolNoise(p*1.94)*.6+poolNoise(p*5.2)*.4;
+        float shoal=poolNoise(p*4.3+bed+vec2(.31,-.23)*erlWaterTime);
+        float caustic=1.-smoothstep(.0,.072,abs(shoal-.51));
+        diffuseColor.rgb*=(.73+.39*bed+.21*caustic);
         float stoneBank=smoothstep(2.2,4.8,length(vec2(p.x,(p.y+47.)*1.2)));
         diffuseColor.rgb*=mix(vec3(.72,.83,.72),vec3(1.025,1.06,.96),stoneBank);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.124,.135,.074),rim*(.33+bed*.28));
@@ -67,27 +94,43 @@ export function makeFountain(T,scene,original,quest){
       `)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         vec2 pW=erlWaterWorld.xz;
-        vec2 aW=vec2(2.9,6.6),bW=vec2(-8.2,3.3);
-        vec2 wave=.037*cos(dot(pW,aW)+erlWaterTime*1.04)*normalize(aW)
-          +.038*cos(dot(pW,bW)-erlWaterTime*.74)*normalize(bW)
-          +.014*cos(dot(pW,vec2(17.1,-8.43))+erlWaterTime*2.54)*vec2(.84,-.35);
+        vec2 drift=vec2(.16,.29)*erlWaterTime;
+        vec2 field=pW*vec2(1.7,2.1)+drift;
+        vec2 wind=vec2(poolNoise(field),poolNoise(field.yx+3.7))-.5;
+        vec2 wave=.046*wind+.027*(vec2(shoal,poolNoise(field*3.4-drift*2.))-.5);
+        wave+=.009*cos(vec2(dot(pW,vec2(6.1,13.2)),dot(pW,vec2(-16.7,5.3)))+wind*3.+erlWaterTime*1.75);
         wave+=rings(pW,vec2(-9.46,-46.68),.7)+rings(pW,vec2(9.42,-46.53),2.3);
         wave+=rings(pW,vec2(-9.88,-45.89),4.1)*.54+rings(pW,vec2(9.88,-48.07),1.0)*.54;
+        wave+=rings(pW,vec2(-8.62,-48.03),.4)*.5+rings(pW,vec2(8.64,-45.83),2.6)*.5;
+        wave+=.47*(rings(pW,vec2(0.,-42.30),.1)+rings(pW,vec2(0.,-51.70),2.1)
+          +rings(pW,vec2(4.70,-47.),1.8)+rings(pW,vec2(-4.70,-47.),4.3));
         vec3 waterNormal=normalize(vec3(-wave.x,1.0,-wave.y));
         normal=normalize(mat3(viewMatrix)*waterNormal);
       `)
       .replace('#include <opaque_fragment>',`vec3 reflection=reflect(normalize(erlWaterWorld-cameraPosition),waterNormal);
         float sparkle=glint(reflection,erlLumA,.65)+glint(reflection,erlLumB,.43);
+        vec4 mirrorP=poolClip*vec4(erlWaterWorld,1.);
+        vec2 uvPool=mirrorP.xy/max(.01,mirrorP.w)*.5+.5+wave*vec2(.24,.54);
+        float edgeFade=1.-smoothstep(.437,.5,max(abs(uvPool.x-.5),abs(uvPool.y-.5)));
+        vec4 reflected=texture2D(poolImage,uvPool);
+        float grazing=pow(1.-clamp(dot(waterNormal,normalize(cameraPosition-erlWaterWorld)),0.,1.),3.);
+        vec3 image=reflected.rgb*(1.-.83*erlNight);
+        vec3 lake=outgoingLight*.37+vec3(.012,.036,.034)*(1.-.81*erlNight);
+        outgoingLight=mix(outgoingLight,vec3(.047,.094,.093)*(1.-.87*erlNight),.28);
+        outgoingLight=mix(outgoingLight,lake*(1.-.44*grazing)+image*(.29+.48*grazing),
+          reflected.a*edgeFade*poolEnabled);
+        outgoingLight*=.73+.27*stoneBank;
         outgoingLight+=vec3(1.0,.48,.21)*sparkle*erlLamp*.68;
         #include <opaque_fragment>`);
   };
-  surface.customProgramCacheKey=()=> 'erl-fountain-water-v1';
+  surface.customProgramCacheKey=()=> 'erl-fountain-water-v2';
   const water=new T.Mesh(geo,surface);water.position.set(0,Y,CY);
   water.name='Becken · Wellen und Reflexion';water.receiveShadow=true;group.add(water);
 
   function position(j,u){
-    const [x,z,dx,dz,h]=streams[j];
-    return new T.Vector3(x+dx*u,Y+.014+4*h*u*(1-u),z+dz*u);
+    const [x,z,dx,dz,h,lip]=streams[j];
+    const y=lip?lip-(lip-Y-.01)*u*u:Y+.014+4*h*u*(1-u);
+    return new T.Vector3(x+dx*u,y,z+dz*u);
   }
   const jetMat=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time:t,tint},
     vertexShader:`varying vec2 v;varying vec3 N,V;void main(){v=uv;
@@ -96,20 +139,60 @@ export function makeFountain(T,scene,original,quest){
       void main(){float f=1.-abs(dot(normalize(N),normalize(V)));
       float beads=.57+.43*pow(.5+.5*sin(v.x*188.-time*24.0+v.y*11.),3.);
       float wake=smoothstep(.0,.017,v.x)*(1.-smoothstep(.92,1.,v.x));
-      gl_FragColor=vec4(tint*(.77+.65*f),wake*beads*(.27+f*.32));
+      gl_FragColor=vec4(tint*(.82+.67*f),wake*beads*(.42+f*.41));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`});
   const jets=[];
   for(let j=0;j<streams.length;j++){
     const curve=new T.CatmullRomCurve3(Array.from({length:22},(_,i)=>position(j,i/21)));
-    const m=new T.Mesh(new T.TubeGeometry(curve,j<2?41:20,j===0?.034:j===1?.038:.016,6,false),jetMat);
+    const m=new T.Mesh(new T.TubeGeometry(curve,j<2?41:20,j===0?.034:j===1?.038:j<6?.016:j%3===1?.022:.010,6,false),jetMat);
     m.name='Wasserstrahl '+(j+1);m.renderOrder=2;group.add(m);jets.push(m);
   }
   const drops=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),
-    new T.MeshBasicMaterial({color:0xd9ebeb,transparent:true,opacity:.55,depthWrite:false}),148);
+    new T.MeshBasicMaterial({color:0xd9ebeb,transparent:true,opacity:.65,depthWrite:false}),438);
   drops.instanceMatrix.setUsage(T.DynamicDrawUsage);
   drops.frustumCulled=false;drops.renderOrder=3;group.add(drops);
+  // Soft spray particles drift away from each jet as they fall. Their
+  // size is in world units so they do not fill the screen at the rim.
+  const sprayGeo=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1,1));
+  const seeds=[];
+  for(let i=0;i<320;i++){
+    const [x,z,,,h]=streams[i%2];
+    seeds.push(x,z,h,i*.61803398875%1);
+  }
+  sprayGeo.setAttribute('seed',new T.InstancedBufferAttribute(new Float32Array(seeds),4));
+  sprayGeo.instanceCount=seeds.length/4;
+  const spray=new T.Mesh(sprayGeo,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{time:t,tint},
+    vertexShader:`attribute vec4 seed;
+      uniform float time;
+      varying vec2 coord;
+      varying float strength;
+      void main(){
+        float phase=seed.w*137.;
+        float u=fract(time*(.51+.16*fract(phase)) + seed.w);
+        float jet=fract(seed.w*23.);
+        float lift=4.*u*(1.-u)*seed.z*(.05+.94*jet*jet);
+        float radius=(.035+u*.88)*(1.-jet*.63);
+        vec2 lateral=vec2(cos(phase),sin(phase))*radius+vec2(sign(seed.x)*.28,.47)*u;
+        vec4 v=modelViewMatrix*vec4(seed.x+lateral.x,.39+lift,seed.y+lateral.y,1.);
+        v.xy+=position.xy*vec2(.41,.64)*(.55+.97*u);
+        gl_Position=projectionMatrix*v;coord=uv*2.-1.;
+        strength=.086*(1.-.49*jet)*smoothstep(0.,.04,u)*(1.-smoothstep(.88,1.,u));
+      }`,
+    fragmentShader:`varying vec2 coord;
+      varying float strength;
+      uniform vec3 tint;
+      void main(){
+        float a=max(0.,1.-dot(coord,coord));
+        gl_FragColor=vec4(tint,a*a*strength);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  }));
+  spray.name='Feiner Sprühnebel';spray.renderOrder=3;spray.frustumCulled=false;
+  spray.userData.noSceneQuery=true;group.add(spray);
   const foamMat=new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{time:t,tint},
     vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
@@ -126,7 +209,7 @@ export function makeFountain(T,scene,original,quest){
   const square=new T.PlaneGeometry(1,1);square.rotateX(-Math.PI/2);
   const foam=new T.InstancedMesh(square,foamMat,streams.length),dummy=new T.Object3D();
   for(let j=0;j<streams.length;j++){
-    const end=position(j,1),s=j<2?1.35:.63;
+    const end=position(j,1),s=j<2?2.16:j<6?.92:j%3===1?1.31:.56;
     dummy.position.set(end.x,Y+.011,end.z);dummy.scale.set(s,1,s*.83);dummy.updateMatrix();foam.setMatrixAt(j,dummy.matrix);
   }
   foam.computeBoundingSphere();foam.renderOrder=1;group.add(foam);
@@ -134,11 +217,12 @@ export function makeFountain(T,scene,original,quest){
   let elapsed=0,last=null,lastPaint=-1;
   function updateDrops(now){
     for(let i=0;i<drops.count;i++){
-      const j=i%streams.length, u=(now*(j<2?.69:1.19)+i*.6180339)%1;
-      const p=position(j,u),phase=i*2.39896+u*3.6,k=Math.sin(u*Math.PI)*(j<2?.206:.105);
+      const j=i<294?i%2:i%streams.length, u=(now*(j<2?.56:1.19)+i*.6180339)%1;
+      const p=position(j,u),phase=i*2.39896+u*3.6,k=Math.sin(u*Math.PI)*(j<2?.09+.33*u:.105);
+      if(j<2)p.y-=.91*Math.sin(u*Math.PI)*((i*73%101)/101)**2;
       p.x+=Math.sin(phase)*k;p.z+=Math.cos(phase*1.57)*k;p.y+=(Math.sin(phase*3.7)*.11)*Math.sin(u*Math.PI);
       dummy.position.copy(p);
-      const r=.006+.017*((i*31%97)/97);dummy.scale.set(r,r*(1.11+u*1.24),r);dummy.updateMatrix();drops.setMatrixAt(i,dummy.matrix);
+      const r=.006+.014*((i*31%97)/97);dummy.scale.set(r,r*(1.11+u*1.24),r);dummy.updateMatrix();drops.setMatrixAt(i,dummy.matrix);
     }
     drops.instanceMatrix.needsUpdate=true;
   }
@@ -146,16 +230,17 @@ export function makeFountain(T,scene,original,quest){
   function syncView(camera){
     camera.updateWorldMatrix(true,false);
     const d=Math.hypot(camera.matrixWorld.elements[12],camera.matrixWorld.elements[14]-CY);
-    drops.visible=d<46;foam.visible=d<61;
+    drops.visible=d<46;foam.visible=d<61;spray.visible=d<57;
     jets.forEach((m,i)=>m.visible=i<2||d<67);
     return d;
   }
   return {
     find,
+    reflect:mirror.reflect,
     syncView,
     setPreset(id){
       lamps.value=LIGHTING[id]?.lamps??0;night.value=id==='night'?1:0;
-      tint.value.setHex(id==='night'?0x748da0:0xd0bcab);
+      tint.value.setHex(id==='night'?0x748da0:0xebf4fa);
       drops.material.color.copy(tint.value);
     },
     stop(){last=null},

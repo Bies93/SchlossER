@@ -20,6 +20,25 @@ export function planBeds(layout,network,allow=()=>true){
   }
   trace({path:layout.ring,side:1,start:1.28,end:1.28,width:1.01,order:1});
   for(const e of layout.edges)trace(e);
+  // Sweeping rose ribbons on the palace lawn. Keep the entrances, tree
+  // bases, paths and survival supply boxes clear even on short strips.
+  function border(sample,count,width,order){
+    let points=[];
+    const flush=()=>{if(points.length>6)strips.push({points,width,order});points=[];};
+    for(let i=0;i<=count;i++){
+      const [x,z]=sample(i/count);
+      if(!allow(x,z)||network.edge(x,z)<width*.5+.32||
+         Math.hypot(x-10.4,z+22.2)<1.9||Math.hypot(x+16,z+20.4)<2.1||
+         Math.hypot(x+3.1,z+28.1)<1.5||Math.hypot(x-7.4,z+39.2)<1.33){flush();continue;}
+      points.push({x,z});
+    }
+    flush();
+  }
+  for(const s of [-1,1]){
+    border(t=>[s*(3.92+t*26.6),-18.73-1.42*Math.sin(t*3.4)],84,1.18,3);
+    border(t=>[s*(3.99+1.63*t*t),-20.92-9.17*t],30,.99,4);
+    border(t=>[s*(8.1+15.3*t),-30.21+4.54*t*t],49,.92,3);
+  }
   for(const b of strips)for(let i=1;i<b.points.length;i++){
     const a=b.points[i-1],c=b.points[i],dx=c.x-a.x,dz=c.z-a.z,half=b.width*.5;
     const edge={x:a.x,z:a.z,dx,dz,inv:1/Math.max(.001,dx*dx+dz*dz),half};
@@ -92,6 +111,11 @@ function plant(T,kind,variant,lod,swatches){
       const r=.064+rng()*.033;
       cup(end,r,petal,far?5:8,1.47,.37);
       end.y+=.016;cup(end,r*.53,inside,far?4:6,1.49,.32);
+      if(!far){
+        end.y+=.012;cup(end,r*.33,petal,6,1.61,.53);
+        end.y+=.009;cup(end,r*.16,heart,5,1.69,.2);
+        blade(mid,a+.22,.15,.043,.082);
+      }
       if(!far){end.y+=.008;cup(end,r*.22,heart,4,1.3)}
     }
   }else if(kind===1){
@@ -131,7 +155,7 @@ function plant(T,kind,variant,lod,swatches){
 export function addBeds(T,root,height,plan){
   const swatches=[
     [0,'#426334','#7a984b','#d63548','#ac2433','#eca356'],
-    [0,'#3b5d39','#8b9a5b','#da529d','#a72a76','#f3b681'],
+    [0,'#3b5d39','#8b9a5b','#fb9baf','#c25274','#f3b681'],
     [1,'#375e39','#91a553','#7561cf','#4f4c9d','#b6a3f2'],
     [2,'#61806b','#95a590','#fff5e7','#e7dfca','#deb25d'],
     [2,'#547d39','#94b450','#f0bd40','#e88929','#c77b24'],
@@ -164,7 +188,7 @@ export function addBeds(T,root,height,plan){
       const p=points[j],a=points[Math.max(0,j-1)],b=points[Math.min(points.length-1,j+1)];
       const dx=b.x-a.x,dz=b.z-a.z,d=Math.max(.001,Math.hypot(dx,dz));
       if(remaining--<1){
-        const scale=[0,3,1,2,0,4,1,5,0,2,3,4];
+        const scale=order>=3?[3,1,1,3,0,3,1,3,0,1,3,1]:[0,3,1,2,0,4,1,5,0,1,3,4];
         main=scale[(run+order*3)%scale.length];run++;remaining=4+Math.floor(rng()*6);
       }
       const count=width>.8?4:3;
@@ -173,7 +197,7 @@ export function addBeds(T,root,height,plan){
         const x=p.x-dz/d*side+dx/d*local,z=p.z+dx/d*side+dz/d*local;
         if(!plan.atBed(x,z,-.036))continue;
         const kind=i===0?(j%5===1?5:main===2?4:main===4?3:main):rng()<.88?main:(main+3)%6;
-        const size=.72+rng()*.50,h=(kind===2?.96:kind<2?.55:.72)*(1+(rng()-.5)*.34);
+        const size=.82+rng()*.54,h=(kind===2?.98:kind<2?.76:.87)*(1+(rng()-.5)*.34);
         const X=Math.floor(x/11),Z=Math.floor(z/11),key=X+':'+Z;
         if(!groups.has(key))groups.set(key,{x:(X+.5)*11,z:(Z+.5)*11,rows:Array.from({length:6},()=>[])});
         groups.get(key).rows[kind].push({x,z,s:size,h,yaw:rng()*TAU,tint:.88+rng()*.24});

@@ -93,7 +93,7 @@ export function pathNetwork(T){
     }
       // Baked canopy contact shade uses the wall-dampness channel.
       for(const {x,z,h,backdrop} of canopies){
-        if(backdrop||z>-65)continue;
+        if(backdrop||z>-17)continue;
         const r=h*.37,fade=ctx.createRadialGradient(x,z,0,x,z,r);
         fade.addColorStop(0,'#5d5d5d');fade.addColorStop(.53,'#353535');fade.addColorStop(1,'#000');
         ctx.fillStyle=fade;ctx.beginPath();ctx.arc(x,z,r,0,Math.PI*2);ctx.fill();

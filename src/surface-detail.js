@@ -176,7 +176,13 @@ export function repeatSet(T,kind,size=512) {
 
 const worldPatch=shader=>{
   shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 erlWorld;')
-    .replace('#include <begin_vertex>','#include <begin_vertex>\nerlWorld = (modelMatrix * vec4(position,1.0)).xyz;');
+    .replace('#include <begin_vertex>',`#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        erlWorld = (modelMatrix * instanceMatrix * vec4(position,1.0)).xyz;
+      #else
+        erlWorld = (modelMatrix * vec4(position,1.0)).xyz;
+      #endif
+    `);
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
     varying vec3 erlWorld;
     float erlHash(vec2 q){return fract(sin(dot(q,vec2(92.1,72.5)))*43698.5453);}
@@ -218,6 +224,7 @@ export function sculptureMaterials(sculptures,finish){
     if(!m){
       m=src.clone();m.roughness=bronze?.58:granite?.69:wet?.42:.82;m.metalness=bronze?.68:0;
       if(bronze)m.color.setRGB(.085,.125,.115);
+      if(rim)m.color.setHex(0xb9ab93);
       m.onBeforeCompile=shader=>{
         worldPatch(shader);
         shader.uniforms.erlStoneSurface={value:source};
@@ -239,13 +246,22 @@ export function sculptureMaterials(sculptures,finish){
                 float along=abs(erlWorld.x)<4.75 ? (erlWorld.z<-47.?erlWorld.x+4.75:47.0-erlWorld.x) :
                   (erlWorld.x>0.?23.75:61.55)+atan(dq.y,max(.0001,dq.x))*9.45;
                 float phase=along/1.72+.025*(pat-.5);
+                float mineralGrain=erlNoise(vec2(erlWorld.x+.54*erlWorld.z,erlWorld.y+.43*erlWorld.z)*47.);
+                float deposit=erlNoise(vec2(erlWorld.x+erlWorld.z*.33,erlWorld.y*.47)*6.);
+                float moss=smoothstep(.57,.84,pat*.42+deposit*.38+.20*mineralGrain);
+                diffuseColor.rgb*=mix(vec3(.86+.25*mineralGrain),vec3(.54,.62,.40),moss*.62);
+                diffuseColor.rgb*=.84+.16*smoothstep(.44,1.34,erlWorld.y)+.11*w.y;
                 float joint=1.-smoothstep(.007,.025,abs(fract(phase+.5)-.5));
                 float lip=smoothstep(9.16,9.32,radius)*(1.-smoothstep(.658,.708,erlWorld.y))*smoothstep(.28,.36,erlWorld.y);
-                diffuseColor.rgb*=mix(vec3(.95+.11*erlHash(vec2(floor(phase+.5),2.5))),vec3(.39,.38,.32),joint*.78*lip);
+                diffuseColor.rgb*=mix(vec3(.95+.11*erlHash(vec2(floor(phase+.5),2.5))),vec3(.39,.38,.32),joint*.12*lip);
                 diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.78,.85,.65),waterContact*lip*.51);`:''}
               ${rock?`float strip=erlNoise(vec2(erlWorld.x*.88+erlWorld.z*.51,erlWorld.y*13.5+erlWorld.x*.89));
                 float dark=smoothstep(.69,.86,strip)*.27+(1.-smoothstep(1.1,4.1,erlWorld.y))*.15;
-                diffuseColor.rgb*=mix(vec3(1.095,1.06,.99),vec3(.63,.65,.49),dark+waterContact*.19);`:''}`}
+                float pits=erlNoise(vec2(erlWorld.x*.82+erlWorld.z*.48,erlWorld.y)*34.);
+                float seams=1.-smoothstep(.018,.091,abs(strip-.45+.14*(pat-.5)));
+                diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.31,.274,.217),.36);
+                diffuseColor.rgb*=mix(vec3(1.095,1.06,.99),vec3(.49,.53,.42),dark+waterContact*.31);
+                diffuseColor.rgb*=(.86+.25*pits)*(1.-.24*seams);`:''}`}
           `).replace('#include <roughnessmap_fragment>',
             '#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+(pat-.5)*'+(bronze?'.36':'.17')+(bronze?'':'-waterContact*.28')+',.27,.96);');
         if(bronze)shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>',
@@ -259,7 +275,7 @@ export function sculptureMaterials(sculptures,finish){
           normal=normalize(normal+(grain-normal*dot(normal,grain))*${granite?'.13':'.22'}*(1.-waterContact*.35));
         `);
       };
-      m.customProgramCacheKey=()=> 'erl-carving-v4-'+bronze+'-'+wet+'-'+granite+'-'+rim+'-'+rock;
+      m.customProgramCacheKey=()=> 'erl-carving-v5-'+bronze+'-'+wet+'-'+granite+'-'+rim+'-'+rock;
       prepared.set(src,m);
     }
     o.material=m;
@@ -315,6 +331,10 @@ export function gardenMaterials(T,mask,ext) {
       diffuseColor.rgb = mix(diffuseColor.rgb,texture2D(erlGritAlbedo,fine).rgb*gravelTone,verge);
       diffuseColor.rgb *= mix(vec3(1.0),vec3(.66,.77,.64),damp*.57);
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.092,.063,.042)*(.81+scatter*.41),bed*.92);
+      float lawnRadius=length(vec2(max(0.,abs(erlWorld.x)-4.75),erlWorld.z+47.));
+      float toe=1.-smoothstep(9.78,10.43,lawnRadius);
+      diffuseColor.rgb*=1.-.55*toe;
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.87,1.04,.91),(1.-verge)*(1.-bed)*(1.-smoothstep(64.,90.,-erlWorld.z)));
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       roughnessFactor = clamp(mix(roughnessFactor,texture2D(erlGritRough,fine).g,verge)-damp*.11-compact*.035,.61,1.0);
     `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace(

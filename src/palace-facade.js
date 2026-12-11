@@ -182,6 +182,7 @@ function leaves(T,root,M,d){
   return out;
 }
 
+export const GARDEN_POTS=[[2.16,PORTALS.east.z-.90],[6.66,-12.935],[11.655,-12.935],[18.315,-10.217],[28.305,-10.217]];
 function portalPlanters(T,root){
   // The FAU garden photograph and the UniBayern front photograph both
   // show modest terracotta planters at the entrance, out of the clear span.
@@ -195,7 +196,7 @@ function portalPlanters(T,root){
   const soil=new T.CylinderGeometry(.251,.218,.027,19),lip=new T.TorusGeometry(.278,.020,8,22);
   lip.rotateX(Math.PI/2);
   const branch=new T.CylinderGeometry(.014,.028,1,6),matrix=new T.Matrix4();
-  const sites=Object.values(PORTALS).map(d=>[d.side>0?2.27:2.16,d.z+d.side*(d.side>0?.83:.90)]);
+  const sites=[[2.27,PORTALS.west.z+.83],...GARDEN_POTS];
   sites.push([4.90,13.07],[8.33,10.22],[15,10.22],[24.98,10.22],[31.63,10.22]);
   const petal=new T.SphereGeometry(1,5,3);
   for(const [x,pz] of sites)for(const side of [-1,1]){
@@ -210,7 +211,7 @@ function portalPlanters(T,root){
       const delta=tip.clone().sub(origin),len=delta.length();
       center.copy(origin).lerp(tip,.5);rot.setFromUnitVectors(up,delta.normalize());
       k.geometry('stem',branch,matrix.compose(center,rot,V(.50,len,.50)));
-      if(pz>0)for(let f=0;f<10;f++){
+      for(let f=0;f<10;f++){
         const angle=f*2.39996,dx=Math.cos(angle),dz=Math.sin(angle),r=.068*Math.sqrt(f/10);
         const c=tip.clone().add(V(r*dx,.066-.060*(f/10),r*dz));
         const q=new T.Quaternion().setFromEuler(new T.Euler(.6*dz,angle,-.6*dx));
@@ -266,8 +267,64 @@ function westWingDetails(T,root,M){
   post.dispose();band.dispose();
 }
 
+function gardenFront(T,root,M){
+  const k=architectureKit(T,root,M),p=(x,y,d)=>[-x,y,-d];
+  const matrix=new T.Matrix4(),bead=new T.SphereGeometry(1,10,7);
+  const ball=(type,x,y,z,w,h,d)=>k.geometry(type,bead,matrix.makeScale(w,h,d).setPosition(-x,y,-z));
+  const box=(type,x,y,d,w,h,depth)=>k.box(type,p,x-w/2,x+w/2,y,y+h,d,d+depth);
+  // Projecting archivolt with voussoirs, a fluted key and plain spring blocks.
+  const at=(a,r,d)=>p((1.33+r)*Math.cos(a),2.53+(1.27+r)*Math.sin(a),12.196+d);
+  const profile=[[.012,.03],[.012,.103],[.053,.118],[.082,.071],[.239,.071],[.268,.117],[.316,.133],[.354,.09],[.354,.002]];
+  for(let i=0;i<23;i++){
+    const a=Math.PI*(i+.017)/23,b=Math.PI*(i+.983)/23;
+    const point=(u,j)=>at(u,profile[j][0],profile[j][1]+(i===11?.041:0));
+    for(let j=1;j<profile.length;j++){
+      k.quad(j===3?'seam':'cut',point(a,j-1),point(a,j),point(b,j),point(b,j-1));
+      for(const v of [a,b])k.quad('stone',point(v,j),point(v,j-1),at(v,profile[j-1][0],-.01),at(v,profile[j][0],-.01));
+    }
+  }
+  for(const s of [-1,1]){
+    box('cut',s*1.50,2.426,12.19,.47,.105,.176);
+    box('seam',s*1.50,2.392,12.19,.39,.036,.126);
+    for(let j=0;j<5;j++){
+      const y=j*.471;
+      box('cut',s*1.5,y,12.19,.326,.463,.075);
+      box('stone',s*1.382,y,12.246,.065,.463,.054);
+    }
+    box('cut',s*1.51,-.04,12.158,.44,.302,.198);
+    box('seam',s*1.51,.263,12.166,.401,.064,.163);
+    // Mouldings remain below the open upper-storey window.
+    for(let j=1;j<10;j++){
+      const x=s*(1.665+j*3.33),d=j<4?12.196:9.255;
+      for(const sill of [1.207,5.90,11.19]){
+        box('cut',x,sill-.085,d+.109,1.861,.075,.147);
+        box('seam',x,sill-.12,d+.098,1.811,.034,.139);
+        for(const v of [-1,1]){
+          const u=x+.713*v;
+          box('cut',u,sill-.182,d+.021,.192,.076,.187);
+          box('cut',u,sill-.288,d+.019,.134,.109,.123);
+        }
+      }
+      const top=9.204;
+      box('cut',x,top-.12,d+.07,.206,.164,.195);
+      ball('stone',x,top-.037,d+.253,.077,.081,.036);
+    }
+    // A continuous plinth and projecting water table on each return.
+    for(const [x,w,d] of [[7.57,11.48,12.193],[23.36,19.96,9.255]]){
+      box('seam',s*x,.386,d,w,.047,.18);
+      box('cut',s*x,.435,d,w,.072,.16);
+      box('seam',s*x,4.392,d,w,.061,.215);
+      box('cut',s*x,4.451,d,w,.088,.273);
+    }
+  }
+  box('cut',0,4.092,12.19,.329,.096,.21);
+  for(let i=-2;i<=2;i++)ball('stone',.042*i,3.966,12.345,.024,.131,.035);
+  ball('cut',0,3.865,12.36,.091,.092,.057);
+  k.flush('Gartenfront · Archivolte und profilierte Fensterbänke');bead.dispose();
+}
+
 export function addPortalFacade(T,root,M){
-  westWingDetails(T,root,M);
+  westWingDetails(T,root,M);gardenFront(T,root,M);
   pairedWindows(T,root,M,1);pairedWindows(T,root,M,-1);eastMasonry(T,root,M);
   const k=architectureKit(T,root,M);
   for(const d of Object.values(PORTALS)){

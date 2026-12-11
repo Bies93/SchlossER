@@ -18,11 +18,11 @@ export function addFixtures(T,scene,world,floorHeight){
     details.get(key).poses.push(dummy.matrix.clone());
   }
   const lamp=LAMP_SITES.map(site=>{
-    const base=floorHeight(site.x,site.z),wall=site.type==='wall',x=site.x,z=site.z+(wall?.30:0),
+    const base=floorHeight(site.x,site.z),wall=site.type==='wall',side=site.side??1,x=site.x,z=site.z+(wall?.30*side:0),
       center=wall?site.y:base+3.21;
     if(wall){
-      stamp(square,metal,x,center-.16,z-.29,.17,.51,.075);
-      stamp(square,metal,x,center-.32,z-.135,.055,.063,.35);
+      stamp(square,metal,x,center-.16,z-.29*side,.17,.51,.075);
+      stamp(square,metal,x,center-.32,z-.135*side,.055,.063,.35);
     }else{
       const w=.19;
       stamp(standard,metal,x,base+.085,z,.37,.18,.37);
@@ -37,7 +37,7 @@ export function addFixtures(T,scene,world,floorHeight){
     stamp(standard,metal,x,center+.375,z,.078,.122,.078);
     for(const sx of [-1,1])for(const sz of [-1,1])
       stamp(square,metal,x+sx*.128,center,z+sz*.128,.022,.38,.022);
-    return {x,z,y:center,base,wall};
+    return {x,z,y:center,base,wall,side};
   });
   for(const {geometry,mat,poses} of details.values()){
     const mesh=new T.InstancedMesh(geometry,mat,poses.length);
@@ -63,7 +63,7 @@ export function addFixtures(T,scene,world,floorHeight){
   for(const p of lamp){
     const start=pos.length/3,W=p.wall?8.3:9.7,H=p.wall?8.7:9.7;
     for(let j=0;j<=grid;j++)for(let i=0;i<=grid;i++){
-      const u=i/grid,v=j/grid,x=p.x+(u-.5)*W,z=p.z+(v-.5)*H+(p.wall?1.2:0);
+      const u=i/grid,v=j/grid,x=p.x+(u-.5)*W,z=p.z+(v-.5)*H+(p.wall?1.2*p.side:0);
       pos.push(x,(z<=-17?Math.max(p.base-.039,floorHeight(x,z)):p.base)+.011,z);uv.push(u,v);
       if(i<grid&&j<grid){const k=start+j*(grid+1)+i,b=k+grid+1;tri.push(k,b,k+1,k+1,b,b+1);}
     }
@@ -99,7 +99,7 @@ export function addFixtures(T,scene,world,floorHeight){
       const p=lamp[nearest[i]];
       if(!p){spot.intensity=0;return}
       spot.position.set(p.x,p.y-.09,p.z);
-      spot.target.position.set(p.x,p.base,p.z+(p.wall?2.3:0));
+      spot.target.position.set(p.x,p.base,p.z+(p.wall?2.3*p.side:0));
       spot.intensity=70*level*(1-T.MathUtils.smoothstep(Math.sqrt(d2[i]),24,40));
     });
   }

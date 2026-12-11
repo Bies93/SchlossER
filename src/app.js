@@ -18,7 +18,7 @@ import {palaceExterior,renewPalaceRoof} from './palace-exterior.js';
 import {sculptureMaterials} from './surface-detail.js';
 import {polishFriedrichMonument} from './palace-detail.js';
 import {cutPalaceOpenings} from './palace-openings.js';
-import {addPortalFacade,palaceMaterials} from './palace-facade.js';
+import {addPortalFacade,palaceMaterials,GARDEN_POTS} from './palace-facade.js';
 import {hallFloor,makeHall} from './palace-hall.js';
 import {makeFountain} from './fountain.js';
 import {fountainQuest} from './fountain-quest.js';
@@ -131,7 +131,7 @@ async function start(){
    const collar=polishFriedrichMonument(T,sculptures,humans);
    if(collar)walkSurfaces.push(collar);
  }
- const fundsache=fountainQuest(),fountain=makeFountain(T,s,sculptures,fundsache);
+ const fundsache=fountainQuest(),fountain=makeFountain(T,s,sculptures,fundsache,humans);
  // Exterior gate posts and tree trunks never extend into the new rooms.
  let chapter,upper;
  const world=collisionWorld(BOUNDS,PLAYER.radius,insidePerimeter,p=>!isWcInterior(p)&&!clubMix(p)&&!chapter?.isBelow(p));
@@ -140,6 +140,7 @@ async function start(){
  const bergWorld=collisionWorld(BOUNDS,PLAYER.radius,bergPlan);
  const localWorld=p=>bergInside(p)?bergWorld:upper.insideAttic(p)?atticWorld:upper.inside(p)?upperWorld:world;
  addFixedColliders(world);
+ for(const [x,z] of GARDEN_POTS)for(const side of [-1,1])world.circle(side*x,z,.267);
  const pauli=addPauli(T,s,world);
  const moosfunk=makeMoosfunk();
  const hall=makeHall(T,model,stonework,world,leaves,poster,seal,moosfunk);
@@ -655,6 +656,7 @@ async function start(){
      if(o.isSkinnedMesh)o.updateMatrixWorld();
      else o.updateWorldMatrix(false,false);
    });
+   if(mask&1)fountain.reflect?.(r,c,quality);
    const clear=r.autoClear;
    try{
      for(const pass of layerPasses)if(mask&(1<<pass)){

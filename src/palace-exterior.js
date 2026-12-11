@@ -85,13 +85,19 @@ function stoneShader(material,role){
       float sill=palBell((py-5.88)*6.7)+palBell((py-10.95)*7.8)+palBell((py-1.10)*8.);
       float weather=(underEave*.45+belt*.38+sill*.12)*(1.-repair*.54);
       // The window stools shelter the wall, with a streak of run-off at each end.
-      if(pz>9.1&&px<33.2&&py<16.45&&role<2.5){
-        float axis=px<6.7?min(abs(px-4.895),abs(px-.8)):abs(mod(px-6.66,3.33)-1.665);
+      if(abs(pz)>9.1&&px<33.2&&py<16.45&&role<2.5){
+        float axis=pz>0.&&px<6.7?min(abs(px-4.895),abs(px-.8)):abs(mod(px-6.66,3.33)-1.665);
         float below=py<2.?1.11-py:py<7.?5.85-py:10.99-py;
         float runoff=palBell((axis-.90)*6.)*smoothstep(-.05,.11,below)*exp(-max(0.,below)*1.6);
         weather+=upright*(.31*runoff*(.3+streak)+.16*sill*(1.-smoothstep(.85,1.14,axis)));
         weather+=.15*palBell((axis-1.28)*9.)*smoothstep(4.5,5.,py)*upright;
         stone*=mix(vec3(1.015,.995,.934),vec3(1.105,1.026,.916),coarse);
+        if(pz<0.){
+          float damp=smoothstep(.57,.84,streak*.67+coarse*.33)*(1.-smoothstep(.2,2.4,py));
+          stone*=mix(vec3(1.12,1.083,1.028),vec3(.64,.73,.60),damp);
+          weather+=.21*palBell((py-10.24)*5.)+.13*palBell((py-14.97)*6.);
+          weather+=.17*(1.-smoothstep(.0,.13,abs(length(vec2(px,max(0.,py-2.53)))-1.67)))*step(px,1.8);
+        }
       }
       weather+=(base*.038+foot*.24)*(.45+.72*streak);
       float faces=(.87+tile*.24+coarse*.095)*(.955+grit*.087);
@@ -115,7 +121,7 @@ function stoneShader(material,role){
       roughnessFactor=clamp(roughnessFactor+coarse*.092-.04+patina*.05,.73,.98);
     `);
   };
-  material.customProgramCacheKey=()=> 'erl-palace-exterior-stone-v4-'+role;
+  material.customProgramCacheKey=()=> 'erl-palace-exterior-stone-v5-'+role;
 }
 
 function glassShader(mat){
@@ -129,6 +135,10 @@ function glassShader(mat){
        float skyline=abs(fract(u*.13)-.5);
        float sky=smoothstep(.04,.087,ray.y+.022*sheet+.09*skyline-.039*palHash(vec2(floor(u*.13),1.)));
        vec3 horizon=mix(vec3(.091,.059,.049),vec3(.17,.234,.32),sky);
+       if(palaceP.z< -8.8){
+         float foliage=smoothstep(.20,.29,ray.y+.23*palNoise(vec2(u*.18,ray.y*6.))+.065*sheet);
+         horizon=mix(vec3(.045,.081,.064),vec3(.245,.321,.401),foliage);
+       }
        float bay=abs(palaceP.x)<6.7?round(palaceP.x*.21):round(palaceP.x/3.33-.5);
        float room=palHash(vec2(bay,floor((palaceP.y+.18)*.20)));
        float drape=smoothstep(.73,.85,room)*(.76+.24*sin(35.*palaceP.x));
@@ -138,7 +148,7 @@ function glassShader(mat){
        roughnessFactor=clamp(roughnessFactor+(sheet-.5)*.16,.25,.43);
     `);
   };
-  mat.customProgramCacheKey=()=> 'erl-palace-exterior-skyglass-v4';
+  mat.customProgramCacheKey=()=> 'erl-palace-exterior-skyglass-v5';
 }
 
 // The main hipped surface uses four continuous slopes instead of tens of
