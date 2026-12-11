@@ -3,16 +3,15 @@ import {makeEgoBody} from './ego-body.js';
 import {weaponWorld} from './ego-projectiles.js';
 import {recoilSpring,weaponAction} from './weapon-action.js';
 import {fistPhase,meleeAction,MELEE} from './melee-action.js';
+import {egoLighting} from './ego-lighting.js';
 import {archiveShotFX} from './ego-archive-fx.js';
 
 export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isActive,refresh,equipmentAllowed=()=>true,
   creatures=null,onFire=()=>{},onContact=()=>{},onAction=()=>{},query,context,hud){
   const stage=new T.Scene(),eye=new T.PerspectiveCamera(53,1,.045,6);
-  const h=new T.HemisphereLight(0xe6eaf0,0x839098,1.24),key=new T.DirectionalLight(0xf7dcac,1.38),
-    rim=new T.DirectionalLight(0xb5c8dc,.62);
-  key.position.set(-1.3,1.18,.39);rim.position.set(1.0,.47,-1.0);stage.add(h,key,rim);
+  const lights=egoLighting(T,stage,scene,camera,context);
   const hands=new T.Group(),held=new T.Group();hands.add(held);stage.add(hands);
-  const rig=egoAssets(T),{cap,shell,punchSleeve,punchCuff}=rig.geometry,{frame,sleeve,cuff}=rig.materials;
+  const rig=egoAssets(T),{cap,punchSleeve,punchCuff}=rig.geometry,{frame,sleeve,cuff}=rig.materials;
   const body=makeEgoBody(T,player.body),V=(...a)=>new T.Vector3(...a),axis=V(0,1,0),linkDir=V();
   function mesh(parent,g,m,x=0,y=0,z=0){
     const o=new T.Mesh(g,m);o.position.set(x,y,z);parent.add(o);return o;
@@ -22,7 +21,7 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     linkDir.subVectors(b,a);const length=linkDir.length();
     node.scale.set(width,length*.52,depth);node.quaternion.setFromUnitVectors(axis,linkDir.normalize());
   }
-  const arms=[-1,1].map(side=>({side,forearm:mesh(hands,cap,sleeve),wrap:mesh(hands,shell,cuff),
+  const arms=[-1,1].map(side=>({side,forearm:mesh(hands,cap,sleeve),wrap:mesh(hands,punchCuff,cuff),
     boxing:mesh(hands,punchSleeve,sleeve),hem:mesh(hands,punchCuff,cuff),wrist:V(),elbow:V(),end:V()}));
   const devices=rig.devices,fists=rig.fists;
   held.add(...devices.map(d=>d.root),...rig.hands.map(p=>p.group));hands.add(fists.group);fists.group.visible=false;
@@ -36,13 +35,8 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     return {face,timer:0,sphere:new T.Sphere(center,.14)};
   });
   const fx=weaponWorld(T,rangeObjects,world,floorHeight,creatures,rig.bolt,anchors,onContact,query,context,hitFeedback);
-  const flash=new T.Group();held.add(flash);
-  const archiveFX=archiveShotFX(T,stage);
-  const shine=new T.MeshBasicMaterial({color:0xe9a33b,transparent:true,depthWrite:false,
-    blending:T.AdditiveBlending,toneMapped:false});
-  const spark=mesh(flash,new T.IcosahedronGeometry(1,0),shine,0,0,-.023);
-  const sparkSide=mesh(flash,new T.IcosahedronGeometry(1,0),shine,0,0,-.013);
-  flash.visible=false;
+  const trails=[archiveShotFX(T,stage),archiveShotFX(T,stage)];
+  function clearEffects(){lights.reset();for(const t of trails)t.clear();}
   const brass=new T.MeshStandardMaterial({color:0xb99a56,metalness:.68,roughness:.40});
   const casing=new T.CylinderGeometry(.0048,.0063,.028,9);
   const tube=new T.CylinderGeometry(.0048,.006,.022,9);
@@ -52,6 +46,7 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     stage.add(o);o.visible=false;
     return {o,head,hull,v:V(),age:1};
   });
+  lights.collect();
   let caseCursor=0;
   function eject(n){
     if(reduced)return;
@@ -61,16 +56,17 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     c.o.position.set(big?.064:.043,.027,n.kind==='aug'?.135:n.kind==='pistol'?-.092:-.172);
     c.o.position.applyQuaternion(held.quaternion).add(held.position);
     c.o.rotation.set(.8,0,-.4);c.v.set(.77,.44+(serial%3)*.055,.14);
-    if(n.kind==='aug'){
-      c.v.x+=.105*Math.sin(serial*3.89);
-      c.v.z=.035+.09*Math.cos(serial*2.39);
-      c.o.rotation.y=serial*2.39;
-    }
+    const drift=Math.sin(serial*3.89);
+    c.v.x+=.105*drift;
+    c.v.z=(n.kind==='aug'?.035:.14)+.09*Math.cos(serial*2.39);
+    c.o.rotation.y=serial*2.39;
+    c.spin=(big?9:15)+drift*4;
   }
   const smooth=t=>{const x=Math.max(0,Math.min(1,t));return x*x*(3-2*x);};
   const relax=(v,d,k,dt)=>v+(d-v)*(1-Math.exp(-k*dt));
   const states=style.map(weaponAction),previous=player.body.position.clone(),deltaPos=V();
-  const kickback=recoilSpring(20),tiltSpring=recoilSpring(17),pitchSpring=recoilSpring(15),
+  let previousPitch=camera.parent.rotation.x,pitchLag=0,landImpulse=0;
+  const dropSpring=recoilSpring(13),kickback=recoilSpring(20),tiltSpring=recoilSpring(17),pitchSpring=recoilSpring(15),
     yawSpring=recoilSpring(17),rollSpring=recoilSpring(19);
   const projector=new T.Raycaster(),headQ=new T.Quaternion(),origin=V(),muzzle=V(),contact=V(),sightAnchor=V();
   const screen=new T.Vector2(),aimScreen=new T.Vector2();
@@ -100,7 +96,7 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     setData(hud.root,'armed',isArmed?'yes':null);
     setData(hud.root,'melee',fists.group.visible?'yes':null);
     setData(hud.root,'aim',ads>.7?'yes':null);
-    setData(hud.root,'optic',isArmed&&style[selected].kind==='aug'&&ads>.94?'yes':null);
+    setData(hud.root,'optic',isArmed&&devices[selected].optic&&ads>.94?'yes':null);
     setData(hud.root,'hit',clock<hitUntil?hitType:null);
     setData(hud.root,'state',isArmed?visual.phase:null);
     setData(hud.root,'wall',wallDistance<.36?'yes':null);
@@ -114,7 +110,7 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     const value=p.toFixed(3);
     if(hud.root.style.getPropertyValue('--reload')!==value)hud.root.style.setProperty('--reload',value);
   }
-  function clearRecoil(){for(const s of [kickback,tiltSpring,pitchSpring,yawSpring,rollSpring])s.clear();burst=0;}
+  function clearRecoil(){for(const s of [kickback,tiltSpring,pitchSpring,yawSpring,rollSpring,dropSpring])s.clear();burst=0;}
   function display(n){
     selected=n;devices.forEach((d,i)=>{d.root.visible=rig.hands[i].group.visible=i===n;});
   }
@@ -133,7 +129,7 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     else if(swap.shown)swap={at:clock,shown:false,down:.080,up:n<0?0:.160};
     // A change while still lowering replaces the destination only.
     else swap.up=n<0?0:.176;
-    clearRecoil();wall=0;wallDistance=Infinity;nextWall=-Infinity;noticeUntil=0;flash.visible=false;archiveFX.clear();refresh();
+    clearRecoil();wall=0;wallDistance=Infinity;nextWall=-Infinity;noticeUntil=0;clearEffects();refresh();
   }
   display(selected);
   function syncProjection(){
@@ -185,12 +181,11 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
       muzzle.y*=eye.projectionMatrix.elements[5]/camera.projectionMatrix.elements[5];
       muzzle.applyQuaternion(camera.getWorldQuaternion(headQ)).add(origin);
       fx.launch(origin,muzzle,projector.ray.direction,n);
-      flash.visible=false;
     }else{
       if(n.kind!=='shotgun'&&n.kind!=='archive')eject(n);
-      flash.visible=n.kind!=='archive'&&n.kind!=='aug';
-      if(flash.visible){flash.position.fromArray(n.emit);flash.rotation.z=(serial*2.39996)%6.28318;}
-      else archiveFX.fire(n.emit,held,serial,reduced,n.kind==='aug');
+      trails[serial%2].fire(n.emit,held,serial,reduced,n.kind);
+      muzzle.fromArray(n.emit).applyQuaternion(held.quaternion).add(held.position);
+      if(!reduced)lights.pulse(muzzle,n.motion.glow);
       fx.beginVolley();let nearest=Infinity,material;
       for(let i=0;i<n.pattern;i++){
         const az=(i-1)*Math.PI*.5+serial*2.39996,
@@ -263,7 +258,7 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     inertia=relax(inertia,T.MathUtils.clamp(dyaw/Math.max(.001,dt),-4,4),18,dt);
     if(grounded)step+=delta*(5.04-running*.80);
     const permitted=equipmentAllowed(),transition=!!swap;
-    if(!permitted&&wasPermitted){leftHeld=touchHeld=aiming=false;fx.clear();melee.cancel();flash.visible=false;archiveFX.clear();}
+    if(!permitted&&wasPermitted){leftHeld=touchHeld=aiming=false;fx.clear();melee.cancel();clearEffects();}
     wasPermitted=permitted;
     let holster=0;
     if(swap){
@@ -292,11 +287,17 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     const loading=visual.reload>=0?smooth(visual.reload/.16)*(1-smooth((visual.reload-.83)/.17)):0;
     const handling=loading||(n.kind==='shotgun'?.57*smooth((age-.12)/.18)*(1-smooth((age-.59)/.16)):0);
     wall=relax(wall,armed?1-smooth((wallDistance-.25)/.57):0,17,dt);
+    const motion=n.motion;
+    const pitch=camera.parent.rotation.x;
+    pitchLag=relax(pitchLag,T.MathUtils.clamp((pitch-previousPitch)/Math.max(dt,.001),-3,3),13,dt);
+    previousPitch=pitch;
+    if(landing>landImpulse)dropSpring.push((landing-landImpulse)*.64*n.weight);
+    landImpulse=landing;
     const oldAds=ads,aim=aiming&&permitted&&!swap&&selected>=0?1:0;
     const targetAds=aim*(1-handling*.94)*(1-running*.67)*(1-wall);
-    ads=relax(ads,targetAds,aim?17:12,dt);
+    ads=relax(ads,targetAds,aim?motion.focus:motion.focus*.84,dt);
     if(Math.abs(ads-targetAds)<.00005)ads=targetAds;
-    const kick=kickback.step(dt),rise=tiltSpring.step(dt),punch=pitchSpring.step(dt),yawKick=yawSpring.step(dt),roll=rollSpring.step(dt);
+    const drop=dropSpring.step(dt),kick=kickback.step(dt,motion.returnRate),rise=tiltSpring.step(dt,motion.returnRate*.9),punch=pitchSpring.step(dt),yawKick=yawSpring.step(dt),roll=rollSpring.step(dt);
     const comfort=reduced?.20:1,rest=1-ads,
       sway=Math.sin(step)*moving*(1-ads*.95)*n.weight,bob=Math.cos(step*2)*moving*(1-ads*.95)*n.weight;
     const breath=Math.sin(clock*2.04)*.0035*comfort*(1-.90*ads);
@@ -325,97 +326,87 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     held.rotation.set(-.039*rest+sway*.020*comfort+rise*1.31-holster*.74-lookDown*.26-handling*.141+breath-wall*.48,
       n.yaw*rest+inertia*.008*rest+sway*.011*comfort+.069*handling+yawKick*1.7+wall*.12,
       -strafe*.037*rest+holster*.23+running*.105*rest-.025*rest-.12*handling+roll*1.3);
-    const aug=n.kind==='aug',cant=aug?loading:0;
-    if(aug){
-      const settle=smooth((visual.reload-.66)/.055)-smooth((visual.reload-.715)/.085);
-      held.rotation.z-=.44*cant+.047*settle;
-      held.rotation.y+=.21*cant;
-      held.rotation.x+=.027*settle+running*.09*rest;
-    }
+    const aug=n.kind==='aug',cant=loading,run=running*rest*comfort*(1-loading);
+    const seat=n.kind==='bow'?.87:n.kind==='shotgun'?.66:n.kind==='rifle'?.71:n.kind==='pistol'?.726:.66;
+    const settle=smooth((visual.reload-seat+.04)/.04)-smooth((visual.reload-seat)/.109);
+    held.rotation.z+=(motion.roll+.12)*cant-.047*settle+run*motion.sprint;
+    held.rotation.y+=(aug?.21:n.kind==='pistol'?.19:.075)*cant-run*motion.sprint*.84;
+    held.rotation.x+=.027*settle-run*.081-(pitchLag*.014+drop*1.35)*comfort*rest;
     sightAnchor.fromArray(n.sight).applyQuaternion(held.quaternion);
     held.position.set((n.hold[0]+running*.042)*rest+sway*.013*comfort*rest-inertia*.005*rest-sightAnchor.x*ads,
       n.hold[1]*rest-sightAnchor.y*ads+(bob*.012*comfort-landing*.020*comfort-(grounded?0:.032))*rest-
       running*.070*rest-holster*.41-lookDown*.19+breath*.8-wall*.071,
       n.hold[2]+ads*.052+kick+holster*.020+wall*.08);
-      if(aug){
-        held.position.x-=.126*cant;
-        held.position.y+=.092*cant;
-        held.position.z+=.039*ads-.165*cant;
-      }
+      held.position.x-=(aug?.126:n.kind==='pistol'?.085:.061)*cant+run*.032;
+      held.position.y+=motion.lift*cant-drop*comfort-.008*settle;
+      held.position.z+=(aug?.039:0)*ads-motion.reach*cant+.032*run;
       device.animate(age,visual,ads);
-      pose.release?.(device.release);
+      const reach=smooth(visual.reload/.22)-smooth((visual.reload-.77)/.23);
+      pose.release(device.release??(.72*Math.sin(Math.PI*reach)+.22*reach));
       const support=pose.nodes[0];
       support.position.fromArray(n.fore).add(device.left);
       if(device.handTurn)support.rotation.copy(device.handTurn);
-      else support.rotation.set(-.34*handling,.16*handling,-.29*handling);
+      else{
+        const movingHand=n.kind==='shotgun'?loading:handling;
+        support.rotation.set(-.29*movingHand,.16*movingHand,-.25*movingHand);
+        support.position.x-=.052*Math.sin(Math.PI*reach);
+      }
       for(const [i,a] of arms.entries()){
         const node=pose.nodes[i];
         a.wrist.copy(pose.wrists[i]).applyQuaternion(node.quaternion).add(node.position).applyQuaternion(held.quaternion).add(held.position);
         a.elbow.set(a.side*(i===1?.277:.251)+.128*rest,-.428+bob*.020*comfort-holster*.16,-.226);
         a.end.copy(a.wrist).lerp(a.elbow,.042);
         link(a.forearm,a.elbow,a.end,.128,.111);a.wrap.position.copy(a.wrist).lerp(a.elbow,.067);
-        a.wrap.geometry=aug?punchCuff:shell;
-        if(aug)a.wrap.scale.set(.094,.052,.090);
-        else a.wrap.scale.set(.082,.074,.073);
+        a.wrap.scale.set(.094,.052,.090);
         a.wrap.quaternion.copy(a.forearm.quaternion);
       }
     }
     const changingBody=body.update({step,moving,running,strafe,grounded,landing,pitch:camera.parent.rotation.x,crouch:player.motion.crouch});
     let effect=permitted&&fx.tick(dt);
-    if(archiveFX.update(dt))effect=true;
+    for(const t of trails)if(t.update(dt))effect=true;
+    if(armed||fighting)lights.tick(dt);
     if(armed&&(leftHeld||touchHeld)&&n.automatic&&visual.phase!=='cycling'&&visual.phase!=='reloading'&&fire()){age=0;effect=true;}
     for(const c of cases){
       if(!c.o.visible)continue;
       c.age+=dt;effect=true;
       if(c.age>.33){c.o.visible=false;continue;}
-      c.v.y-=4.7*dt;c.o.position.addScaledVector(c.v,dt);
-      c.o.rotation.x+=dt*14;c.o.rotation.z-=dt*19;
-    }
-    if(flash.visible){
-      effect=true;
-      const width=n.kind==='shotgun'?.053:n.kind==='pistol'?.026:.034,
-        fade=1-age/(n.kind==='shotgun'?.059:.041),k=Math.max(0,fade);
-      if(fade<=0)flash.visible=false;
-      else{
-        spark.scale.set(width*k*.51,width*k*.41,width*k*(n.kind==='rifle'?1.92:1.18));
-        sparkSide.scale.set(width*k,width*k*.35,width*k*.41);sparkSide.rotation.z=age*103;
-        shine.opacity=.81*k;shine.color.setHex(n.kind==='shotgun'?0xe5a245:n.kind==='pistol'?0xffb55d:0xffdfa1);
-      }
+      c.o.position.addScaledVector(c.v,dt);c.o.position.y-=2.35*dt*dt;c.v.y-=4.7*dt;
+      c.o.rotation.x+=dt*c.spin;c.o.rotation.z-=dt*(c.spin+4);
     }
     paintHud(armed,action.visual(clock),action);
     if(armed&&(age<n.recovery||visual.reload>=0||wall>.001))effect=true;
     const breatheFrame=permitted&&selected>=0&&!reduced&&Math.floor(clock*24)!==Math.floor((clock-dt)*24);
-    return changingBody||delta>.0001||moving>.001||Math.abs(inertia)>.003||Math.abs(oldAds-ads)>.0003||
+    return changingBody||Math.abs(drop)+Math.abs(pitchLag)>.0005||delta>.0001||moving>.001||Math.abs(inertia)>.003||Math.abs(oldAds-ads)>.0003||
       Math.abs(kick)+Math.abs(rise)+Math.abs(punch)+Math.abs(yawKick)+Math.abs(roll)>.0001||effect||
       transition||breatheFrame||fighting||wasMelee;
   }
   function draw(renderer){
     if(!isActive()||selected<0&&!fists.group.visible||!equipmentAllowed())return;
     syncProjection();
-    const reset=renderer.autoClear;renderer.autoClear=false;renderer.clearDepth();
-    try{renderer.render(stage,eye);}finally{renderer.autoClear=reset;}
+    lights.render(renderer,eye);
   }
-  function preset(id){
-    const night=id==='night';
-    h.intensity=night?.78:1.13;key.intensity=night?.87:1.99;rim.intensity=night?.65:.89;
-    key.color.setHex(night?0xb9c9df:0xffe6ce);rim.color.setHex(night?0x8da7c0:0xbac7d1);
-    stage.environment=scene.environment;stage.environmentIntensity=night?.72:1.05;
-  }
+  const preset=lights.preset;
   function stop(){
-    leftHeld=touchHeld=aiming=false;ads=0;t0=null;moving=running=strafe=inertia=0;wheel=0;swap=null;display(pending);
+    leftHeld=touchHeld=aiming=false;ads=0;t0=null;pitchLag=landImpulse=0;previousPitch=camera.parent.rotation.x;moving=running=strafe=inertia=0;wheel=0;swap=null;display(pending);
     states[selected]?.cancel();melee.cancel();fists.group.visible=false;clearRecoil();noticeUntil=hitUntil=0;dryLatched=false;
     for(const c of cases)c.o.visible=false;
-    camera.position.y=0;camera.rotation.set(0,0,0);syncProjection();flash.visible=false;archiveFX.clear();refresh();
+    camera.position.y=0;camera.rotation.set(0,0,0);syncProjection();clearEffects();refresh();
   }
   function collect(index){
     if(!style[index]||owned.includes(index))return false;
     owned.push(index);owned.sort((a,b)=>a-b);onAction(style[index].kind,'equip');return true;
   }
+  // Keep the first-person normals pass local to the camera. Copies get
+  // their own world layer later when a room or character attaches them.
+  function worldCopy(model){
+    model.traverse(o=>{o.layers.set(0);if(o.isMesh)o.castShadow=o.receiveShadow=false;});
+    return model;
+  }
   function pickupModel(index,{loaded=true}={}){
     const device=devices[index];
     const replica=device.replica?.();
     (replica??device).animate(10,{loaded});
-    const copy=replica?.root??device.root.clone();copy.visible=true;return copy;
+    const copy=replica?.root??device.root.clone();copy.visible=true;return worldCopy(copy);
   }
   function collectDrop(index,ammo){
     if(!style[index])return null;
@@ -429,21 +420,21 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
   }
   async function prepare(r){
     const vp=r.getViewport(new T.Vector4()),sc=r.getScissor(new T.Vector4()),test=r.getScissorTest(),meshes=[];
-    const hideArchiveFX=archiveFX.warmup();
+    const hideEffects=trails.map(t=>t.warmup());lights.aim();
     for(const d of devices)d.root.visible=true;
     for(const p of rig.hands)p.group.visible=true;
-    showArms(true,true);fists.group.visible=true;flash.visible=true;cases[0].o.visible=true;
+    showArms(true,true);fists.group.visible=true;cases[0].o.visible=true;
     stage.traverse(o=>{if(o.isMesh){meshes.push([o,o.frustumCulled]);o.frustumCulled=false;}});
     try{
       await r.compileAsync(stage,eye);
-      r.setViewport(0,0,32,32);r.setScissor(0,0,32,32);r.setScissorTest(true);r.render(stage,eye);
+      r.setViewport(0,0,32,32);r.setScissor(0,0,32,32);r.setScissorTest(true);lights.render(r,eye);
     }finally{
-      display(selected);showArms(selected>=0,false);fists.group.visible=false;flash.visible=false;hideArchiveFX();cases[0].o.visible=false;for(const [o,v] of meshes)o.frustumCulled=v;
+      display(selected);showArms(selected>=0,false);fists.group.visible=false;for(const hide of hideEffects)hide();cases[0].o.visible=false;for(const [o,v] of meshes)o.frustumCulled=v;
       r.setViewport(vp);r.setScissor(sc);r.setScissorTest(test);
     }
   }
   update(performance.now());
-  return {update,draw,preset,stop,collect,collectDrop,pickupModel,prepare,cycle,touchTrigger,touchReady,reload,
+  return {update,draw,preset,setQuality:lights.setQuality,stop,collect,collectDrop,pickupModel,prepare,cycle,touchTrigger,touchReady,reload,
     survivalKit(kit){
       for(const [i,spec] of style.entries()){
         if(!kit[spec.kind])continue;
@@ -461,7 +452,8 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     playerHit(side){pitchSpring.push(.63);yawSpring.push(side*.26);rollSpring.push(side*.48);},
     npcWeapon(kind){
       const i=style.findIndex(n=>n.kind===kind);
-      return {device:devices[i].replica(),spec:style[i],bolt:kind==='bow'?rig.bolt.clone():null};
+      const device=devices[i].replica();worldCopy(device.root);
+      return {device,spec:style[i],bolt:kind==='bow'?rig.bolt.clone():null};
     },
     hasWeapon:()=>selected>=0&&!swap,
     canReload:()=>selected>=0&&touchReady()&&!states[selected].isLoading&&states[selected].rounds<states[selected].capacity&&states[selected].reserve>0,

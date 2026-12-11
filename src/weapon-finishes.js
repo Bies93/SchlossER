@@ -17,7 +17,7 @@ function noise(u,v,w,h,seed){
 export function weaponSwatch(T,kind){
   if(!cache.has(T))cache.set(T,new Map());
   const swatches=cache.get(T);if(swatches.has(kind))return swatches.get(kind);
-  const N=kind==='walnut'?512:['rubber','leather','machine'].includes(kind)?128:256,stride=N*N,
+  const N=kind==='walnut'?1024:kind==='rubber'?128:256,stride=N*N,
     albedo=new Uint8Array(stride*4),normals=new Uint8Array(stride*4),
     rough=new Uint8Array(stride*4),height=new Float32Array(stride);
   const wood=kind==='walnut',cloth=kind==='twill',leather=kind==='leather',poly=kind==='polymer';
@@ -33,9 +33,10 @@ export function weaponSwatch(T,kind){
       const rings=.5+.5*Math.sin(tau*(warp*14+.23*broad));
       const late=taper(.50,.89,rings),band=taper(.76,.92,.5+.5*Math.sin(tau*(warp*36+.30*wave)));
       const pores=taper(.74,.92,noise(u,warp,46,146,529)),fine=noise(u,warp,24,108,119)-.5;
-      const col=20*(a-.49)+20*(broad-.5)-17*late-9*band-24*pores+13*fine+3*k;
+      const fibre=noise(u,warp,32,279,903)-.5;
+      const col=23*(a-.49)+19*(broad-.5)-13*late-7*band-28*pores+13*fine+29*fibre+5*k;
       r=150+col;g=118+col*.88;b=87+col*.73;
-      h=.26*(a-.5)-.26*late+.032*band-.21*pores+.09*fine;
+      h=.16*(a-.5)-.14*late+.018*band-.19*pores+.075*fine+.083*fibre;
       s=156+late*30+band*11+pores*33+39*(broad-.5);
     }else if(cloth||composite||leather||rubber||poly){
       const a=noise(u,v,7,8,43)-.5,broad=noise(u,v,19,21,119)-.5;
@@ -53,10 +54,11 @@ export function weaponSwatch(T,kind){
       const scratch=taper(.829,.98,noise(u,v,21,117,91)),dip=taper(.64,.92,cast);
       const blue=kind==='blue',raw=kind==='machine';
       const brush=(hash(0,y,19)-.5)*(.37+.63*noise(u,v,11,19,27));
-      const tone=213+29*(a-.5)+24*(broad-.5)+10*k-12*dip+(raw?38:12)*brush+15*scratch;
+      const bloom=noise(u,v,4,5,157)-.5;
+      const tone=211+30*(a-.5)+19*(broad-.5)+16*k-13*dip+(raw?38:15)*brush+16*scratch+21*bloom;
       r=tone+(blue?-2:1);g=tone+(blue?2:0);b=tone+(blue?6:-2);
       h=(broad-.5)*.10+(cast-.5)*(raw?.055:.13)+brush*.14-dip*.11-scratch*.035;
-      s=(raw?144:blue?174:202)+58*(broad-.5)+25*dip-brush*32-scratch*64;
+      s=(raw?151:blue?183:204)+52*(broad-.5)+25*dip-brush*32-scratch*64+62*bloom;
     }
     albedo[i]=clamp(r,0,255);albedo[i+1]=clamp(g,0,255);albedo[i+2]=clamp(b,0,255);albedo[i+3]=255;
     rough[i]=rough[i+1]=rough[i+2]=clamp(s,32,254);rough[i+3]=255;height[j]=h;
@@ -115,14 +117,17 @@ export function handledFinish(material,kind,wear){
           diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.21,1.16,1.09)+vec3(.014,.009,.005),
             clamp(.34*edgeRub+.52*panel*(1.-cut)*detail+.48*scuff,0.,.52));
         `:`
-          float damage=clamp((edgeRub*.77+scuff*.72)*${wear.toFixed(2)},0.,.73);
-          diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.34+vec3(.110,.117,.120),damage);
+          float damage=clamp((edgeRub*.60+scuff*.44)*${wear.toFixed(2)},0.,.73);
+          diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.23+vec3(.079,.083,.086),damage);
         `}
-        diffuseColor.rgb*=1.-.28*stain;
+        // Broad changes in sheen stay visible after fine grain is mipmapped.
+        float wipe=sin(187.*pLocal.y+31.*pLocal.z+4.*sin(18.*pLocal.x+41.*pLocal.z));
+        float touch=smoothstep(.22,.91,.47*large+.36*ageNoise+.17*wipe);
+        diffuseColor.rgb*=1.-.37*stain-.067*touch;
       `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        roughnessFactor=clamp(roughnessFactor+(stain*.10)-(edgeRub*.16+scuff*.077)*${wear.toFixed(2)},.24,.98);
+        roughnessFactor=clamp(roughnessFactor+(stain*.10)-.082*touch-(edgeRub*.14+scuff*.077)*${wear.toFixed(2)},.24,.98);
       `).replace('#include <aomap_fragment>',`#include <aomap_fragment>
-        float localContact=1.-.40*pFinish.y;
+        float localContact=1.-.54*pFinish.y;
         reflectedLight.indirectDiffuse*=localContact;
         reflectedLight.indirectSpecular*=localContact;
       `);

@@ -303,6 +303,7 @@ async function start(){
    kind=>{const p=player.body.position;audio.shot(kind,activeLayers().layer!==0?'cellar':hallFloor(p.x,p.z)!==null?'hall':'outdoor');},
    audio.shotContact,audio.weaponAction,geometryQuery,activeLayers,{root:$('combat-hud'),weapon:$('ammo-weapon'),
      rounds:$('ammo-rounds'),reserve:$('ammo-reserve'),status:$('ammo-status')});
+ viewmodel.setQuality(quality);
  const counterfire=npcCounterfire(T,s,viewmodel.npcWeapon,{query:geometryQuery,camera:c,context:activeLayers,
    damage:damagePlayer,sound:audio.counterCue,contact:audio.shotContact,ready:controls,
    onReset:n=>{if(n.id==='niklas')hall.butler.restorePatrol();}});
@@ -838,6 +839,7 @@ async function start(){
    try{localStorage.setItem('schlosser.graphics',id)}catch{}
    r.setPixelRatio(Math.min(devicePixelRatio,GRAPHICS[id].dpr));
    lighting.setShadowSize(GRAPHICS[id].shadow);
+   viewmodel.setQuality(id);
    refresh();
  };
  function resize(){

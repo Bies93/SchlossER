@@ -16,23 +16,26 @@ export function makeEquipment(T,specs){
     return m;
   };
   const m={
-    coat:F(0x4c5351,.83,.55,'phosphate',1.14,.72,.08),
-    blue:F(0x434d53,.77,.73,'blue',.97,.68,.07),
-    pistolSlide:F(0x586169,.70,.72,'phosphate',1.01,.61,.09),
+    coat:F(0x41494b,.72,.68,'phosphate',1.14,.72,.08),
+    blue:F(0x39464d,.64,.78,'blue',.97,.68,.07),
+    pistolSlide:F(0x434c51,.62,.76,'phosphate',1.01,.61,.09),
     pistolFrame:F(0x393d3e,.91,.03,'polymer',1.14,.30,.13),
     raw:F(0x9b9e97,.76,.83,'machine',1.04,.26,.04),
     recess:F(0x2f3231,.91,.11,'polymer',.93,.12,.63),
-    polymer:F(0x61624f,.93,.035,'polymer',1.24,.24,.10),
+    polymer:F(0x4e5143,.90,.035,'polymer',1.24,.24,.10),
     carbon:F(0x44474a,.87,.047,'composite',1.02,.22,.14),
     rubber:F(0x323433,.99,0,'rubber',1.09,.08,.12),
-    wood:F(0xc6b8a9,.94,0,'walnut',1.08,.70,.10),
-    darkWood:F(0xae9f8e,.96,0,'walnut',.94,.62,.16),
-    archiveWood:F(0xada39b,.72,0,'walnut',.58,.65,.06),
-    archiveSteel:F(0x68706f,.66,.60,'blue',.65,.78,.11),
-    brass:F(0xae925e,.72,.68,'machine',.88,.29,.06),
+    wood:F(0x987366,.79,0,'walnut',1.08,.70,.10),
+    darkWood:F(0x80584a,.86,0,'walnut',.94,.62,.16),
+    archiveWood:F(0x865d4c,.78,0,'walnut',.58,.65,.06),
+    archiveSteel:F(0x51585a,.60,.60,'blue',.65,.78,.11),
+    brass:F(0xc09b5f,.64,.68,'machine',.88,.29,.06),
     enamel:F(0xb0a36d,.93,0,'polymer',.69),
     string:F(0xa0978b,.99,0,'twill',.54),vane:F(0x934d37,.89,0,'rubber',.63),
-    glass:F(0x223736,.34,.38,null,0)
+    glass:F(0x223736,.34,.38,null,0),
+    hide:F(0x402e25,.96,.01,'leather',.67,.17,.19),
+    ochre:F(0xc57539,.86,.07,'polymer',.44,.2,.08),
+    lamp:new T.MeshStandardMaterial({color:0xb6efe0,emissive:0x589583,emissiveIntensity:1.04})
   };
   const profileMatrix=new T.Matrix4().makeRotationY(Math.PI*.5),mx=new T.Matrix4(),
     q=new T.Quaternion(),e=new T.Euler(),v=new T.Vector3(),s=new T.Vector3();
@@ -67,7 +70,8 @@ export function makeEquipment(T,specs){
     function use(g,...args){add(g,...args);g.dispose();}
     function box(mat,p,d,b=.002,rot){
       const r=Math.min(b,...d.map(v=>v*.24)),k=[...d,r].join(':');
-      if(!boxes.has(k))boxes.set(k,new RoundedBoxGeometry(...d,r>.004?2:1,r));
+      // Subpixel fillets cost nine times as many triangles as a flat inlay.
+      if(!boxes.has(k))boxes.set(k,r<.00076?new T.BoxGeometry(...d):new RoundedBoxGeometry(...d,r>.004?2:1,r));
       add(boxes.get(k),mat,p,[1,1,1],rot);
     }
     function poly(points,f=(a,b)=>[-a,b]){
@@ -97,7 +101,9 @@ export function makeEquipment(T,specs){
           const a=(i/step-.25)*Math.PI*2,cs=Math.cos(a),sn=Math.sin(a),t=(1+Math.sign(sn)*Math.abs(sn)**power)*.5;
           const x=Math.sign(cs)*Math.abs(cs)**power*w*(1-side*(1-t));
           p.push(x,lo+(hi-lo)*t,z);
-          u.push(z/(continuousGrain?.62:.71),continuousGrain?i/step:i/step*(2*w+hi-lo)/.15);
+          // Use a steady texel density even across a changing cross-section.
+          const grain=mat.userData.longGrain;
+          u.push(z/(grain?(continuousGrain?.47:.52):.128),i/step*(grain?1.58:2.16));
         }
       }
       slices.forEach(s=>ring(...s));

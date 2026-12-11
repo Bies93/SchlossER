@@ -282,7 +282,33 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
     n.buffer=buffer;n.playbackRate.value=rate;n.connect(g);
     n.onended=()=>{n.disconnect();g.disconnect();bus.close()};n.start();return true;
   }
-  let shotIndex=0;
+  // Different bodies and room tails layer on top of the local recordings.
+  // Pitch, decay and stereo placement vary independently on repeated cues.
+  const signature={
+    bow:[254,.089,.034,.045,1.08],rifle:[122,.103,.071,.089,.96],
+    pistol:[185,.072,.054,.072,1.18],shotgun:[88,.145,.116,.15,.87],
+    archive:[106,.139,.054,.115,.81],aug:[152,.078,.036,.059,1.03]
+  };
+  let shotIndex=0,previousShot=-1;
+  function roomTail(kind,space,t,v,wet){
+    const [pitch,length,level,body]=signature[kind];
+    const pan=.24+random()*.23,rapid=t-previousShot<.18;
+    previousShot=t;
+    const early=space==='outdoor'?.083:space==='hall'?.038:.021;
+    const decay=space==='outdoor'?.26:space==='hall'?.38:.31;
+    const volume=level*(rapid?.63:1);
+    tone(sfx,t+.002,pitch*v,length,body,{attack:.0014,end:pitch*v*.54,pan:.045,wet:wet*.62});
+    grit(sfx,t+early,decay,volume,154,2250,{attack:.010,pan:-pan,wet,rate:.92*v});
+    if(!rapid)grit(sfx,t+early*1.52,decay*1.1,volume*.68,209,1520,{attack:.016,pan,wet,rate:.83*v});
+    if(kind==='bow'){
+      tone(sfx,t+.017,384*v,.177,.023,{end:318*v,attack:.006,wet:.12,pan:-.16});
+      grit(sfx,t+.031,.094,.084,1340,6400,{attack:.018,pan:-.18,wet:.07,rate:v});
+    }else if(kind==='pistol'||kind==='rifle'){
+      grit(sfx,t+(kind==='pistol'?.028:.049),.039,.109,1300,5200,{attack:.001,pan:.23,wet:.12,rate:v});
+    }else if(kind==='shotgun'){
+      grit(sfx,t+.008,.179,.161,71,1400,{attack:.004,pan:-.10,wet:wet+.08,rate:v*.79});
+    }
+  }
   function shot(kind,space='outdoor'){
     if(!live())return;
     const t=ctx.currentTime+.005,v=.95+random()*.10;
@@ -294,6 +320,7 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
     const archive=kind==='archive',rifleSound=kind==='rifle'||kind==='pistol'||archive;
     const file=kind==='bow'?'bow_fire_0'+(1+n%3):rifleSound?'rifle_field_'+(1+n%2):'shotgun_field';
     const wet=space==='cellar'?.36:space==='hall'?.24:.07;
+    if(signature[kind])roomTail(kind,space,t,v,wet);
     if(kind==='aug'){
       // Alternate the field recordings under a short attack, low thump
       // and a close off-centre clack. Keep a dry transient without samples.
@@ -333,6 +360,13 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
   function weaponAction(kind,phase){
     if(!live())return;
     const t=ctx.currentTime+.007,open=phase==='open',bow=kind==='bow',v=.93+.14*random();
+    if(signature[kind]&&(phase==='equip'||phase==='holster'||phase==='mag-out'||phase==='shell')){
+      const cloth=phase==='equip'||phase==='holster';
+      const rate=signature[kind][4]*v;
+      grit(sfx,t+.006,cloth?.19:.115,cloth?.086:.056,220,2100,
+        {attack:cloth?.032:.015,pan:phase==='equip'?.18:-.19,wet:.06,rate});
+      if(cloth)tone(sfx,t+.062,305*rate,.049,.021,{attack:.002,end:201*rate,pan:.11,wet:.09});
+    }
     if(kind==='aug'&&['mag-out','mag-in','settle'].includes(phase)){
       const seat=phase==='mag-in',cloth=phase==='settle';
       grit(sfx,t,cloth?.165:seat?.051:.105,cloth?.078:.149,cloth?240:530,cloth?2300:4110,
@@ -352,7 +386,7 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
     }
     const id=phase==='equip'||phase==='holster'?'weapon_'+phase:phase==='open'||phase==='close'?
       bow?'bow_reload_'+phase:'shotgun_pump_'+phase:null;
-    if(id&&sample(id,phase==='equip'||phase==='holster'?.25:.35,v,.075,.10))return;
+    if(id&&sample(id,phase==='equip'||phase==='holster'?.25:.35,v*(signature[kind]?.[4]??1),.075,.10))return;
     if(phase==='dry'||phase==='mag-out'||phase==='mag-in'||phase==='shell'||phase==='charge'){
       const dry=phase==='dry',hard=phase==='mag-in'||phase==='charge';
       grit(sfx,t,dry?.019:hard?.064:.048,dry?.103:hard?.166:.125,hard?535:1070,hard?4750:3380,

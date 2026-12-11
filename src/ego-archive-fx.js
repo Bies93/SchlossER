@@ -1,4 +1,4 @@
-const size=64,clamp=x=>Math.min(1,Math.max(0,x));
+const size=128,clamp=x=>Math.min(1,Math.max(0,x));
 
 function softTexture(T,smoke){
   const pix=new Uint8Array(size*size*4);
@@ -16,10 +16,15 @@ function softTexture(T,smoke){
   map.generateMipmaps=true;map.needsUpdate=true;return map;
 }
 
+const plume={
+  aug:[.68,.044,.39],rifle:[.76,.048,.44],shotgun:[1.24,.068,1.1],
+  archive:[1,.060,1],pistol:[.51,.040,.53]
+};
+
 // A short, staged image-space cue. It uses no world lights, per-shot
 // allocations, scene collision or full-screen postprocessing.
 export function archiveShotFX(T,parent){
-  const root=new T.Group();root.name='Falkenried · Schussoptik';parent.add(root);
+  const root=new T.Group();root.name='Licht und Rauch';parent.add(root);
   const glow=softTexture(T,false),fog=softTexture(T,true),plane=new T.PlaneGeometry();
   const point=new T.Vector3(),dir=new T.Vector3(),across=new T.Vector3();
   const make=(map,color,additive)=>{
@@ -29,9 +34,9 @@ export function archiveShotFX(T,parent){
   };
   const fireSprites=[make(glow,0xff932f,true),make(glow,0xffe5b5,true)];
   const vapor=Array.from({length:3},(_,i)=>make(fog,[0xb5bcc3,0xbfc6ca,0x8e9aa5][i],false));
-  let age=Infinity,seed=0,quiet=false,compact=false,roll=0,stretch=1;
+  let age=Infinity,seed=0,quiet=false,scale=1,life=.06,density=1,roll=0,stretch=1;
   function paint(){
-    const scale=compact?.65:1,k=clamp(1-age/(quiet?.035:compact?.043:.060));
+    const k=clamp(1-age/(quiet?.035:life));
     for(let i=0;i<fireSprites.length;i++){
       const o=fireSprites[i];
       o.visible=k>0;o.material.opacity=k*(quiet?.27:i?.93:.73);
@@ -49,12 +54,13 @@ export function archiveShotFX(T,parent){
         .addScaledVector(across,(i-1)*.037+t*.071*Math.sin(seed+i));
       o.position.y+=t*(.28+i*.036);
       o.rotation.z=seed*.66+i*1.55+t*(i===1?1.9:-1.3);
-      o.material.opacity=fade*(.39-i*.035)*(compact?.42:1);o.scale.set(spread*1.15,spread,1);
+      o.material.opacity=fade*(.39-i*.035)*density;o.scale.set(spread*1.15,spread,1);
     }
   }
   const clear=()=>{root.visible=false;age=Infinity;};clear();
-  return {clear,fire(anchor,weapon,serial,reduced,short=false){
-    compact=short;
+  return {clear,fire(anchor,weapon,serial,reduced,kind='archive'){
+    const profile=plume[kind]??plume.archive;
+    scale=profile[0]*(.95+.13*Math.sin(serial*5));life=profile[1];density=profile[2];
     age=0;quiet=reduced;seed=serial;root.visible=true;
     point.fromArray(anchor).applyQuaternion(weapon.quaternion).add(weapon.position);
     dir.set(0,0,-1).applyQuaternion(weapon.quaternion);

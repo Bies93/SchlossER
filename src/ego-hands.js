@@ -1,3 +1,4 @@
+import {weaponSwatch} from './weapon-finishes.js';
 import {augGloves} from './ego-aug-gloves.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -40,8 +41,13 @@ function closedPalm(T,side){
 // Each palm is local to its own contact, also used by the forearm rig.
 export function gripHands(T,specs){
   const v=(...p)=>new T.Vector3(...p);
-  const skin=new T.MeshStandardMaterial({color:0xd69e87,roughness:.63,vertexColors:true});
+  const bare=new T.MeshStandardMaterial({color:0xd69e87,roughness:.63,vertexColors:true});
   const nails=new T.MeshStandardMaterial({color:0xd8a594,roughness:.45});
+  const cloth=(color,type,vertexColors=false)=>new T.MeshStandardMaterial({
+    color,vertexColors,roughness:type==='leather'?.81:.94,...weaponSwatch(T,type)
+  });
+  const canvas=cloth(0x646450,'twill',true),hide=cloth(0x493d32,'leather',true),
+    fingers=cloth(0x423e37,'leather',true),pad=cloth(0x292d2e,'rubber'),thread=cloth(0xb7a683,'twill');
   const ellipsoid=new T.SphereGeometry(1,20,14);
   const neutral=new T.Color(1,1,1),flush=new T.Color(1,.79,.74);
   const poses=specs.map(spec=>{
@@ -49,19 +55,23 @@ export function gripHands(T,specs){
     const fist=spec.kind==='fist',pistol=spec.kind==='pistol',bow=spec.kind==='bow',archive=spec.kind==='archive',group=new T.Group(),nodes=[],wrists=fist?
       [v(0,-.010,.067),v(0,-.010,.067)]:[
       pistol?v(-.077,-.050,.093):bow?v(-.092,-.044,.089):archive?v(-.086,-.035,.081):v(-.107,-.035,.083),v(.055,-.043,.094)];
+    const skin=fist?bare:bow||archive||spec.kind==='shotgun'?hide:canvas;
+    const digits=new T.Group();
     group.name='Griffpose · '+spec.kind;
     for(const [hand,w] of wrists.entries()){
       const node=new T.Group();node.position.fromArray(hand===0?spec.fore:spec.grip);
       group.add(node);nodes.push(node);
       const wrist=w.toArray();
-      const bins=new Map();
+      const bins=new Map(),moving=new Map();
+      let curl=false;
       function add(material,geo){
-        if(material===skin&&!geo.hasAttribute('color')){
+        if(material.vertexColors&&!geo.hasAttribute('color')){
           const colors=new Float32Array(geo.attributes.position.count*3).fill(1);
           geo.setAttribute('color',new T.BufferAttribute(colors,3));
         }
-        if(!bins.has(material))bins.set(material,[]);
-        bins.get(material).push(geo);
+        const dest=curl?moving:bins;
+        if(!dest.has(material))dest.set(material,[]);
+        dest.get(material).push(geo);
       }
       function oval(material,p,s,angle=0){
         const g=ellipsoid.toNonIndexed();g.scale(...s);g.rotateX(angle);g.translate(...p);add(material,g);
@@ -75,9 +85,12 @@ export function gripHands(T,specs){
           curve.getPointAt(j/count,p);
           const u=j/count,knot=Math.sin(u*Math.PI),tip=Math.max(0,(u-.85)/.15);
           const taper=finger?Math.sqrt(Math.max(.000484,1-tip*tip)):1;
-          const r=(T.MathUtils.lerp(radii[0],radii[2],u)+
+          const seam=finger?Math.exp(-((u-.61)**2)*1200)+Math.exp(-((u-.34)**2)*1250):0;
+          const thickness=fist?1:finger?1.19-.11*seam:1.28;
+          const r=thickness*(T.MathUtils.lerp(radii[0],radii[2],u)+
             (radii[1]-(radii[0]+radii[2])*.5)*knot)*taper;
           tint.copy(neutral).lerp(flush,finger?.56*u+.31*Math.exp(-((u-.34)**2)*220):.07*u);
+          if(!fist)tint.multiplyScalar((finger?.84:1)-seam*.2);
           for(let k=0;k<=segments;k++){
             const t=k/segments*Math.PI*2;
             q.copy(p).addScaledVector(g.normals[j],-Math.cos(t)*r)
@@ -95,7 +108,21 @@ export function gripHands(T,specs){
           p.fromBufferAttribute(n,a).add(q.fromBufferAttribute(n,b)).normalize();
           n.setXYZ(a,p.x,p.y,p.z);n.setXYZ(b,p.x,p.y,p.z);
         }
-        const smooth=g.toNonIndexed();add(skin,smooth);g.dispose();
+        const smooth=g.toNonIndexed();add(!fist&&finger?fingers:skin,smooth);g.dispose();
+        if(!fist){
+          // A second curved patch follows the glove's outward-facing crease.
+          if(out){
+            const ridge=[];
+            for(const k of [.13,.26,.38,.50,.61,.73]){
+              curve.getPointAt(k,p);curve.getTangentAt(k,q);
+              const normal=v(...out);normal.addScaledVector(q,-normal.dot(q)).normalize();
+              ridge.push(p.clone().addScaledVector(normal,radii[1]*1.09));
+            }
+            const seam=new T.TubeGeometry(new T.CatmullRomCurve3(ridge),12,.00125,5);
+            add(pad,seam.toNonIndexed());seam.dispose();
+          }
+          return;
+        }
         if(!out)return;
         const t=.874,across=v(),normal=v(...out);
         curve.getPointAt(t,p);curve.getTangentAt(t,q);
@@ -106,7 +133,11 @@ export function gripHands(T,specs){
         gN.scale(radius*.63,Math.min(.008,curve.getLength()*.085),.0015);
         p.addScaledVector(normal,radius*.91);m.setPosition(p);gN.applyMatrix4(m);add(nails,gN);
       }
-      const finger=(points,r,out)=>form(points,r,.94,true,out);
+      const finger=(points,r,out)=>{
+        curl=!hand&&!fist;
+        form(points,r,.94,true,out);
+        curl=false;
+      };
       if(fist){
         const s=hand===1?-1:1;
         add(skin,closedPalm(T,s));
@@ -179,11 +210,34 @@ export function gripHands(T,specs){
         finger([[-.005,-.016,.048],[w*.56,-.015,.045],[w+.006,.005,.035],[w+.005,.026,.022]],
           [.014,.012,.009],[1,.25,0]);
       }
+      if(!fist){
+        const [x,y,z]=wrist;
+        oval(pad,wrist,[.036,.033,.036],.36);
+        oval(skin,[x*.88,y+.006,z-.014],[.036,.033,.037],.27);
+        if(!hand){
+          oval(pad,[x+.019,y+.025,z-.004],[.025,.011,.018],.47);
+          for(let j=0;j<5;j++)oval(thread,[x+.004+j*.006,y+.034,z+.002],[.0018,.001,.0012]);
+          if(!pistol){
+            oval(skin,[-.041,-.019,.032],[.034,.024,.044],-.31);
+            oval(pad,[-.057,-.009,.033],[.012,.010,.030],-.23);
+          }
+        }
+      }
+      if(moving.size){
+        digits.position.set(pistol?-.022:-.033,-.016,.018);
+        node.add(digits);
+        for(const [material,list] of moving){
+          const mesh=new T.Mesh(mergeGeometries(list),material);
+          mesh.position.copy(digits.position).negate();digits.add(mesh);list.forEach(g=>g.dispose());
+        }
+      }
       for(const [material,list] of bins){
         node.add(new T.Mesh(mergeGeometries(list),material));list.forEach(g=>g.dispose());
       }
     }
-    return {group,nodes,wrists};
+    return {group,nodes,wrists,release(amount){
+      digits.rotation.set(.16*amount,(pistol?.24:-.19)*amount,(bow||pistol||archive?-.35:.39)*amount);
+    }};
   });
   ellipsoid.dispose();
   return poses;

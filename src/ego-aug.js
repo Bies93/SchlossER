@@ -1,3 +1,4 @@
+import {lens} from './ego-optics.js';
 // Stylised first-person prop in camera space. Only the visible shell is modelled.
 import {weaponSwatch,handledFinish} from './weapon-finishes.js';
 
@@ -5,44 +6,6 @@ function coated(T,color,roughness,metalness,finish,wear){
   const mat=new T.MeshStandardMaterial({color,roughness,metalness,...weaponSwatch(T,finish)});
   mat.normalScale.setScalar(.91);
   return handledFinish(mat,finish,wear);
-}
-
-// A thin, blue-green edge reflection. The illuminated mark stays on the
-// camera axis and clips naturally to the aperture when the pose changes.
-function lens(T,root,[x,y,z]){
-  const material=new T.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{aim:{value:0}},
-    vertexShader:`
-      varying vec2 local;
-      varying vec4 clip;
-      void main(){
-        local=uv*2.-1.;
-        clip=projectionMatrix*modelViewMatrix*vec4(position,1.);
-        gl_Position=clip;
-      }`,
-    fragmentShader:`
-      uniform float aim;
-      varying vec2 local;
-      varying vec4 clip;
-      void main(){
-        vec2 screen=clip.xy/clip.w;
-        vec2 px=screen/max(fwidth(screen),vec2(.00001));
-        float r=length(local);
-        float edge=smoothstep(.71,1.,r);
-        float gleam=pow(max(0.,dot(local,vec2(-.52,.85))),5.);
-        float band=1.-smoothstep(.0,.32,abs(local.y-.48*local.x-.61));
-        vec3 glass=mix(vec3(.016,.11,.14),vec3(.11,.54,.60),gleam+band*.21);
-        float a=.052+.52*edge+.37*gleam+.08*band;
-        float d=length(px)/max(1.7,.0053/fwidth(screen.y));
-        float dotAlpha=(1.-smoothstep(.48,1.08,d)+.65*exp(-d*.82))*smoothstep(.85,.96,aim);
-        vec3 red=vec3(1.,.025,.006)+vec3(.0,.26,.06)*(1.-smoothstep(.0,.55,d));
-        gl_FragColor=vec4(mix(glass,red,min(1.,dotAlpha)),max(a,min(1.,dotAlpha)));
-        #include <colorspace_fragment>
-      }`
-  });
-  const glass=new T.Mesh(new T.CircleGeometry(.043,64),material);
-  glass.position.set(x,y,z);glass.renderOrder=2;root.add(glass);
-  return material.uniforms.aim;
 }
 
 export function augModel(T,spec,assembly,m){
@@ -60,8 +23,6 @@ export function augModel(T,spec,assembly,m){
   sculpt(m.rubber,[[.345,.050,-.109,.044],[.349,.051,-.110,.045],
     [.364,.050,-.111,.046],[.372,.044,-.107,.042]],{power:.65,side:.14,openStart:true});
   const cheek=coated(T,0x444938,.89,.06,'polymer',.11);
-  cheek.map=cheek.map.clone();cheek.normalMap=cheek.normalMap.clone();cheek.roughnessMap=cheek.roughnessMap.clone();
-  for(const tex of [cheek.map,cheek.normalMap,cheek.roughnessMap])tex.repeat.set(5,1.3);
   sculpt(cheek,[[.054,.048,.036,.023],[.090,.057,.027,.039],
     [.232,.059,.022,.044],[.324,.058,.024,.044],[.341,.050,.029,.039]],{power:.59});
   // Curved hand opening and integrated grip.
@@ -162,13 +123,23 @@ export function augModel(T,spec,assembly,m){
     box(i===3?m.enamel:m.coat,[.047*Math.cos(a),y+.047*Math.sin(a),z+.0571],
       [i%3===0?.005:.0025,.0017,.0007],.00015,[0,0,a]);
   }
+  // Split rear collar and engraved index visible in first person.
+  for(const s of [-1,1]){
+    box(slate,[s*.027,.060,.005],[.009,.020,.030],.0025);
+    bolt([s*.032,.059,.006],.005,m.blue);
+    box(m.recess,[s*.019,.054,.030],[.005,.003,.029],.0006);
+    box(m.coat,[s*.031,.071,z+.057],[.008,.013,.022],.002);
+    box(m.blue,[s*.029,.085,z+.056],[.012,.003,.013],.0007);
+  }
+  box(m.recess,[0,.089,z+.057],[.043,.012,.005],.0012);
+  for(let i=0;i<6;i++)box(m.coat,[-.015+i*.006,.089,z+.060],[.002,.007,.002],.0004);
   box(m.enamel,[0,y+.055,z+.041],[.003,.003,.013],.0005);
   box(m.vane,[-.052,y,z+.054],[.004,.009,.005],.001);
   const root=A.build(),pack=mag.build(),left=new T.Vector3(),handTurn=new T.Euler();
   const reticle=lens(T,root,spec.sight);
   root.add(pack);
   const ramp=(a,b,t)=>T.MathUtils.smoothstep(t,a,b);
-  return {root,left,handTurn,animate(age,{reload:t=-1}={},ads=0){
+  return {root,left,handTurn,optic:true,animate(age,{reload:t=-1}={},ads=0){
     reticle.value=ads;
     const reach=ramp(.015,.23,t)-ramp(.68,.975,t);
     const pull=ramp(.23,.44,t)-ramp(.47,.66,t);

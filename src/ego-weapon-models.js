@@ -1,3 +1,5 @@
+import {lens} from './ego-optics.js';
+import {vesperTrim,windTrim,windWing,almaTrim,amberTrim} from './ego-trim.js';
 import {augModel} from './ego-aug.js';
 import {archiveModel} from './ego-archive-model.js';
 
@@ -89,25 +91,20 @@ export function buildWeapon(T,spec,assembly,m,loadedBolt){
         const a=i*Math.PI*.5+.27;
         W.cyl(m.recess,[x+Math.cos(a)*.020,.030,tip+Math.sin(a)*.020],.006,.002,'y');
       }
+      windWing(W,s,m);
       const wing=W.build();wing.position.z=.430;hinge.position.z=-.430;hinge.add(wing);limbs.push(hinge);
       stamp('WN / BRUCH',s*.0514,-.012,-.145,.123,.023);
     }
     pins([[.053,-.017,-.089,.004],[.053,-.023,-.207,.004],[.040,.026,-.392,.004]]);
     A.plan(m.coat,[[-.110,-.459],[-.096,-.419],[-.038,-.410],[.038,-.410],[.096,-.419],[.110,-.459],[.044,-.484],[-.044,-.484]],.034,.005,.0035);
     fastRails(.063,-.156,6,.103,.054);
-    box(m.coat,[0,.081,-.136],[.056,.025,.058],.0037);
-    bezel(m.coat,[0,.119,-.158],.028,.021,.084);
-    bezel(m.raw,[0,.119,-.115],.027,.022,.005);
-    bezel(m.blue,[0,.119,-.125],.0226,.0192,.009);
-    bezel(m.raw,[0,.119,-.201],.0275,.0239,.006);
-    for(const z of [-.177,-.169,-.161])bezel(m.recess,[0,.119,z],.0292,.0274,.0033);
-    // A capped sliver of coated glass with open space around it; no glowing dot.
-    box(m.glass,[0,.106,-.171],[.034,.007,.009],.001);
+    windTrim(A,m);
     profile(m.coat,[[-.263,.045],[-.272,.078],[-.278,.097],[-.296,.101],[-.301,.064],[-.319,.045]],
       .027,0,.0027);
     box(m.polymer,[0,.050,-.288],[.056,.012,.058],.0025);
     iron(spec.sight[2],spec.sight[1],false);
     const root=A.build(),mounted=loadedBolt.clone(),incoming=loadedBolt.clone(),bowPivot=-.430;
+    lens(T,root,[0,.129,-.143],'bow');
     const movingStart=root.children.length;
     mounted.position.set(0,.055,-.281);root.add(mounted,incoming,...limbs);
     const pin=new T.Vector3(),v=new T.Vector3(),a=new T.Vector3(),up=new T.Vector3(0,1,0);
@@ -116,14 +113,14 @@ export function buildWeapon(T,spec,assembly,m,loadedBolt){
     function parts(model,support){
       const [mounted,incoming,l,r,leftString,rightString]=model.children.slice(movingStart);
       const strands=[{o:leftString,side:-1,hinge:l},{o:rightString,side:1,hinge:r}];
-      return {root:model,left:support,animate(age,{reload=-1,loaded=true}={}){
+      return {root:model,optic:true,left:support,animate(age,{reload=-1,loaded=true}={}){
       const c=reload>=0?ramp(.27,.72,reload):loaded?1:age<.115?bowCharge(age):0,z=-.480+.330*c;
       const twang=age<.22?Math.sin(age*122)*Math.exp(-age*22)*.011:0;
       pin.set(0,.052+twang*.31,z+twang);
       for(const {o,hinge,side} of strands){
         const bend=side*((1-c)*.038+twang*2.1);
         hinge.rotation.y=bend;
-        a.set(side*.370,.052,-.546-bowPivot).applyAxisAngle(up,bend);a.z+=bowPivot;
+        a.set(side*.374,.035,-.549-bowPivot).applyAxisAngle(up,bend);a.z+=bowPivot;
         o.position.copy(a).lerp(pin,.5);v.subVectors(pin,a);o.scale.set(.0018,v.length(),.0018);
         o.quaternion.setFromUnitVectors(up,v.normalize());
       }
@@ -194,12 +191,7 @@ export function buildWeapon(T,spec,assembly,m,loadedBolt){
     turned(m.coat,[[0,-.680],[.018,-.680],[.026,-.670],[.027,-.646],[.022,-.637],[.019,-.625]], [0,.024,0]);
     bezel(m.blue,[0,.024,-.678],.021,.013,.011);cyl(m.recess,[0,.024,-.676],.013,.006);
     fastRails(.085,-.306,16,.437,.057);
-    box(m.polymer,[0,.098,-.264],[.052,.018,.085],.0028);
-    bezel(m.coat,[0,.124,-.220],.028,.020,.080);
-    bezel(m.raw,[0,.124,-.182],.027,.022,.006);
-    bezel(m.recess,[0,.124,-.190],.0224,.0196,.007);
-    bezel(m.raw,[0,.124,-.262],.0266,.0226,.006);
-    for(const z of [-.242,-.234,-.226])bezel(m.recess,[0,.124,z],.0292,.0276,.0033);
+    vesperTrim(T,A,m);
     profile(m.coat,[[-.527,.063],[-.533,.089],[-.548,.105],[-.566,.105],[-.571,.079],[-.577,.059]],
       .026,0,.0024);
     iron(-.558,.124);
@@ -207,7 +199,9 @@ export function buildWeapon(T,spec,assembly,m,loadedBolt){
     slide.box(m.raw,[.055,.003,-.201],[.005,.019,.071],.0018);
     slide.box(m.coat,[.059,.004,-.166],[.008,.015,.018],.0016);
     const root=A.build(),flag=slide.build(),magazine=mag.build();root.add(magazine,flag);
-    return {root,left,animate(age,{reload=-1}={}){
+    const reticle=lens(T,root,spec.sight,'rifle');
+    return {root,optic:true,left,animate(age,{reload=-1}={},ads=0){
+      reticle.value=ads;
       animateMagazine(magazine,left,reload,.184,-.132,-.172);
       flag.position.z=.018*(ramp(0,.019,age)-ramp(.041,.094,age))+
         .024*(ramp(.79,.86,reload)-ramp(.87,.97,reload));
@@ -217,6 +211,7 @@ export function buildWeapon(T,spec,assembly,m,loadedBolt){
     // Fictional compact handgun: exterior silhouettes and screen cosmetics.
     // The front opening is a blind visual recess; no internal parts.
     const S=assembly('Alma · Schlitten und Visier');
+    almaTrim(S,A,m);
     S.profile(m.pistolSlide,[[-.270,.017],[-.271,.046],[-.253,.066],[-.209,.074],
       [.042,.074],[.070,.064],[.078,.048],[.078,.012],[.055,.004],[-.249,.004]],.064,0,.004);
     S.sculpt(m.coat,[[-.256,.069,.045,.021],[-.210,.078,.044,.028],
@@ -233,11 +228,11 @@ export function buildWeapon(T,spec,assembly,m,loadedBolt){
         S.box(m.recess,[s*.0317,.038,w],[.0026,.038,.0028],.00065,[.211,0,0]);
       }
       S.box(m.coat,[s*.012,.085,.040],[.012,.014,.017],.002);
-      S.cyl(m.raw,[s*.012,.088,.050],.0021,.0018);
+      S.cyl(m.lamp,[s*.012,.088,.050],.0021,.0018);
     }
     S.box(m.coat,[0,.078,.043],[.048,.009,.026],.0019);
     S.box(m.coat,[0,.082,-.236],[.010,.012,.022],.0018);
-    S.cyl(m.enamel,[0,.087,-.226],.0023,.0021);
+    S.cyl(m.ochre,[0,.087,-.226],.0023,.0021);
 
     profile(m.pistolFrame,[[-.256,-.009],[-.250,.005],[.075,.005],[.082,-.018],[.060,-.039],
       [-.025,-.037],[-.072,-.058],[-.143,-.054],[-.174,-.036],[-.247,-.029]],.059,0,.004);
@@ -311,6 +306,7 @@ export function buildWeapon(T,spec,assembly,m,loadedBolt){
   bezel(m.coat,[0,.024,-.736],.020,.013,.012);cyl(m.recess,[0,.024,-.734],.014,.004);
   turned(m.coat,[[0,-.651],[.023,-.651],[.025,-.644],[.025,-.620],[.017,-.599],[.019,-.209],[0,-.209]], [0,-.031,0]);
   for(const z of [-.616,-.219])box(m.coat,[0,-.004,z],[.041,.065,.013],.0034);
+  amberTrim(A,m);
   iron(spec.sight[2],spec.sight[1]);iron(-.091,spec.sight[1],true);
   const P=assembly('Amber · Vorderschaft');
   const ridges=[[0,-.541],[.025,-.541],[.044,-.520]];

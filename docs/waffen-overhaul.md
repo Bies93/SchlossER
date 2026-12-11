@@ -1,6 +1,31 @@
 # SchlossER · First-Person-Waffen
 
-## Modelle und Spielwerte
+## Aktuelle Fassung vom 11. Dezember 2026
+
+Im normalen Spiel gehören Windbruch und die Steyr AUG A4 zur Startausrüstung. Die übrigen vier Waffen behalten ihre bisherigen Fundorte. Auswahl, Nachladen und der Survival-Vorrat laufen über dieselben Inventar- und Eingabesysteme wie bisher.
+
+| Spielmodell | Details der Ego-Ansicht |
+| --- | --- |
+| Windbruch | Messingbesatz auf den beweglichen Wurfarmen, Glas mit feinem Fadenkreuz und genähtes Leder |
+| Vesper 17 | Kantiges Sichtfenster mit bernsteinfarbenem Ring, eingelassene Rückseite und seitliche Blenden |
+| Amber 08 | Dunkles Holz, Lederrücken mit Nähten, profilierter Metallsteg und eigene Bewegung für den Vorderschaft |
+| Alma 09 | Modellierte Rückplatte mit versenktem Einsatz, farbige Markierungen und zweihändige Haltung |
+| Falkenried | Dunkler Walnussfarbton, Messingeinlagen sowie gestufter Abschluss mit eingelegtem Ring |
+| Steyr AUG A4 | Olivfarbene Hülle, geriffelte Einfassungen, Glas mit Leuchtpunkt und separat bewegliche Fingergruppen |
+
+Die Modelle bestehen aus den sichtbaren Außenflächen für das Spiel. Form, Bewegung und Klang sind künstlerisch gestaltet. Die Klänge kombinieren die vorhandenen Audiodateien mit prozeduralen Schichten und Raumeffekten.
+
+- `src/ego-lighting.js` richtet Licht und Reflexionen an der Spielkamera aus. Die eigene Schattenkarte des Ego-Modells bleibt von der großen Weltkarte getrennt.
+- `src/ego-contact.js` ergänzt in „Normal“ und „Hoch“ lokale Kontaktschatten aus Tiefen und Oberflächennormalen. „Flüssig“ überspringt diesen Schritt.
+- `src/ego-assets.js` und `src/viewmodel.js` steuern das Verhalten beim Anheben, Sprinten, Landen und Nachladen sowie die gedämpfte Rückbewegung. Die Werte regeln die Spielanimation.
+- `node scripts/preview-gear.mjs --ego` erzeugt `dist/waffen-ego.html` mit Haltung und Zielansicht aller sechs Modelle unter Studiolicht. Ohne Option entstehen zusätzliche Modellansichten in `dist/waffen-atelier.html`.
+- `npm run offline` erzeugt den Web-Build und die eigenständige Spieldatei `dist/Schlossgarten.html`.
+
+## Frühere Fassung mit drei Waffen
+
+Die folgenden Angaben dokumentieren den damaligen Stand. Aktuelle Spielwerte stehen in `src/ego-assets.js` und `src/weapon-action.js`.
+
+### Modelle und Spielwerte
 
 | Platz | Modell | Ablauf und Balance |
 | --- | --- | --- |

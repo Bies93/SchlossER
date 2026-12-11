@@ -81,9 +81,9 @@ export function weaponAction(spec){
 // Exact critically damped spring step; stable across different frame rates.
 export function recoilSpring(rate){
   let value=0,velocity=0;
-  return {push(impulse){velocity+=impulse;},clear(){value=velocity=0;},step(dt){
-    const tail=velocity+rate*value,k=Math.exp(-rate*dt);
-    value=(value+tail*dt)*k;velocity=(velocity-rate*tail*dt)*k;
+  return {push(impulse){velocity+=impulse;},clear(){value=velocity=0;},step(dt,speed=rate){
+    const tail=velocity+speed*value,k=Math.exp(-speed*dt);
+    value=(value+tail*dt)*k;velocity=(velocity-speed*tail*dt)*k;
     return value;
   }};
 }
