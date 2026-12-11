@@ -55,6 +55,7 @@ body[data-state=playing]:not([data-dialogue=open]) #combat-hud:is([data-armed],[
 .aim-dot,.hit-mark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 2px #000)}
 .aim-dot{width:16px;height:16px;fill:none;stroke:#fff8e5;stroke-width:1.4;opacity:.84}
 #combat-hud[data-aim] .aim-dot{opacity:.36}
+#combat-hud[data-optic] .aim-dot{opacity:0}
 #combat-hud[data-wall] .aim-dot{stroke:#e69862;opacity:.51}
 .hit-mark{display:none;width:30px;height:30px;fill:none;stroke:#fff7ed;stroke-width:2;stroke-linecap:round}
 #combat-hud[data-hit] .hit-mark{display:block}

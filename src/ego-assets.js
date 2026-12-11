@@ -5,7 +5,7 @@ import {coatSleeve,weaponSwatch} from './weapon-finishes.js';
 
 // Viewmodel coordinates and timings are authored for the screen/game only.
 export const EQUIPMENT=[
-  {kind:'bow',label:'Windbruch · Armbrust',color:0x9b5041,
+  {kind:'bow',starter:true,label:'Windbruch · Armbrust',color:0x9b5041,
     sight:[0,.119,-.287],emit:[0,.055,-.429],hold:[.169,-.177,-.555],yaw:.230,
     fore:[0,-.083,-.287],grip:[0,-.132,.020],recovery:.32,recoil:.032,pattern:1,impact:64,range:76,spread:0,weight:1.05},
   {kind:'rifle',label:'Vesper 17 · Sturmgewehr',color:0xa36b47,
@@ -19,7 +19,11 @@ export const EQUIPMENT=[
     fore:[-.020,-.120,.002],grip:[0,-.100,.029],recovery:.205,recoil:.026,pattern:1,impact:38,range:70,spread:.0066,weight:.77},
   {kind:'archive',label:'Falkenried · Archivgewehr',color:0x99734e,
     sight:[0,.087,-.403],emit:[0,.034,-.883],hold:[.183,-.156,-.566],yaw:.199,
-    fore:[.004,-.052,-.473],grip:[0,-.121,.058],recovery:.47,recoil:.074,pattern:1,impact:89,range:158,spread:.0032,weight:1.21}
+    fore:[.004,-.052,-.473],grip:[0,-.121,.058],recovery:.47,recoil:.074,pattern:1,impact:89,range:158,spread:.0032,weight:1.21},
+  {kind:'aug',starter:true,label:'Steyr · AUG A4',color:0x858461,
+    sight:[0,.141,-.068],emit:[0,.019,-.583],hold:[.179,-.190,-.505],yaw:.295,
+    fore:[0,-.089,-.279],grip:[0,-.108,.008],recovery:.097,automatic:true,recoil:.021,
+    pattern:1,impact:43,range:105,spread:.0059,weight:.86}
 ];
 
 export function egoAssets(T){

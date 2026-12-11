@@ -1,3 +1,4 @@
+import {augGloves} from './ego-aug-gloves.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 function closedPalm(T,side){
@@ -44,6 +45,7 @@ export function gripHands(T,specs){
   const ellipsoid=new T.SphereGeometry(1,20,14);
   const neutral=new T.Color(1,1,1),flush=new T.Color(1,.79,.74);
   const poses=specs.map(spec=>{
+    if(spec.kind==='aug')return augGloves(T,spec);
     const fist=spec.kind==='fist',pistol=spec.kind==='pistol',bow=spec.kind==='bow',archive=spec.kind==='archive',group=new T.Group(),nodes=[],wrists=fist?
       [v(0,-.010,.067),v(0,-.010,.067)]:[
       pistol?v(-.077,-.050,.093):bow?v(-.092,-.044,.089):archive?v(-.086,-.035,.081):v(-.107,-.035,.083),v(.055,-.043,.094)];

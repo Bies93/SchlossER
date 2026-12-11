@@ -3,7 +3,7 @@ export const GHOUL_LIMIT=20;
 
 export const SURVIVAL_KIT=Object.freeze({
   bow:Object.freeze([1,8]),rifle:Object.freeze([24,54]),shotgun:Object.freeze([4,13]),
-  pistol:Object.freeze([10,32]),archive:Object.freeze([1,7])
+  aug:Object.freeze([20,40]),pistol:Object.freeze([10,32]),archive:Object.freeze([1,7])
 });
 
 const tiers=[
@@ -27,11 +27,11 @@ export function survivalEnemy(level,slot){
     damage:b.damage+Math.min(7,Math.floor(n*1.1)),windup:b.windup,recover:b.recover,scale:b.scale};
 }
 
-const dropTable=[{pistol:6},{rifle:8},{bow:2},{shotgun:3},{pistol:4,archive:2},{rifle:6}];
+const dropTable=[{pistol:6},{rifle:8},{bow:2},{shotgun:3},{pistol:4,archive:2},{rifle:6,aug:6}];
 export const ghoulDrop=(wave,id)=>dropTable[(wave-1+id)%dropTable.length];
 export const SUPPLY_CRATES=Object.freeze([
   {at:[-3.1,-28.1],ammo:{pistol:12,bow:4}},
-  {at:[7.4,-39.2],ammo:{rifle:20,shotgun:5}},
+  {at:[7.4,-39.2],ammo:{rifle:20,shotgun:5,aug:16}},
   {at:[-16.3,-51.8],ammo:{rifle:14,archive:4}},
 ]);
-export const AMMO_LABELS={bow:'Bolzen',rifle:'Vesper',shotgun:'Schrot',pistol:'Pistole',archive:'Archivgewehr'};
+export const AMMO_LABELS={bow:'Bolzen',aug:'AUG A4',rifle:'Vesper',shotgun:'Schrot',pistol:'Pistole',archive:'Archivgewehr'};

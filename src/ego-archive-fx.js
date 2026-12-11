@@ -29,31 +29,32 @@ export function archiveShotFX(T,parent){
   };
   const fireSprites=[make(glow,0xff932f,true),make(glow,0xffe5b5,true)];
   const vapor=Array.from({length:3},(_,i)=>make(fog,[0xb5bcc3,0xbfc6ca,0x8e9aa5][i],false));
-  let age=Infinity,seed=0,quiet=false,roll=0,stretch=1;
+  let age=Infinity,seed=0,quiet=false,compact=false,roll=0,stretch=1;
   function paint(){
-    const k=clamp(1-age/(quiet?.035:.060));
+    const scale=compact?.65:1,k=clamp(1-age/(quiet?.035:compact?.043:.060));
     for(let i=0;i<fireSprites.length;i++){
       const o=fireSprites[i];
       o.visible=k>0;o.material.opacity=k*(quiet?.27:i?.93:.73);
       o.position.copy(point).addScaledVector(dir,i?.026:.052);
       o.rotation.z=roll+i*.45;
-      o.scale.set((i?.113:.236)*(.74+.26*k)*stretch,(i?.070:.152)*(.74+.26*k),1);
+      o.scale.set((i?.113:.236)*(.74+.26*k)*stretch*scale,(i?.070:.152)*(.74+.26*k)*scale,1);
     }
     for(let i=0;i<vapor.length;i++){
       const o=vapor[i];
       const t=age-i*.025,fade=clamp(t/.065)*clamp(1-t/(.35+i*.047))**1.3;
       o.visible=!quiet&&fade>.004;
       if(!o.visible)continue;
-      const spread=.07+i*.026+t*.49;
+      const spread=(.07+i*.026+t*.49)*scale;
       o.position.copy(point).addScaledVector(dir,.035+i*.026+t*(.26-i*.04))
         .addScaledVector(across,(i-1)*.037+t*.071*Math.sin(seed+i));
       o.position.y+=t*(.28+i*.036);
       o.rotation.z=seed*.66+i*1.55+t*(i===1?1.9:-1.3);
-      o.material.opacity=fade*(.39-i*.035);o.scale.set(spread*1.15,spread,1);
+      o.material.opacity=fade*(.39-i*.035)*(compact?.42:1);o.scale.set(spread*1.15,spread,1);
     }
   }
   const clear=()=>{root.visible=false;age=Infinity;};clear();
-  return {clear,fire(anchor,weapon,serial,reduced){
+  return {clear,fire(anchor,weapon,serial,reduced,short=false){
+    compact=short;
     age=0;quiet=reduced;seed=serial;root.visible=true;
     point.fromArray(anchor).applyQuaternion(weapon.quaternion).add(weapon.position);
     dir.set(0,0,-1).applyQuaternion(weapon.quaternion);

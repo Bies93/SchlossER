@@ -58,9 +58,14 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     const c=cases[caseCursor++%cases.length],big=n.kind==='shotgun';
     c.age=0;c.o.visible=true;c.o.scale.set(big?1.7:1,big?2:n.kind==='pistol'?.65:1,big?1.7:1);
     c.hull.visible=big;c.head.scale.y=big?.24:1;c.head.position.y=big?-.010:0;
-    c.o.position.set(big?.064:.043,.027,n.kind==='pistol'?-.092:-.172);
+    c.o.position.set(big?.064:.043,.027,n.kind==='aug'?.135:n.kind==='pistol'?-.092:-.172);
     c.o.position.applyQuaternion(held.quaternion).add(held.position);
     c.o.rotation.set(.8,0,-.4);c.v.set(.77,.44+(serial%3)*.055,.14);
+    if(n.kind==='aug'){
+      c.v.x+=.105*Math.sin(serial*3.89);
+      c.v.z=.035+.09*Math.cos(serial*2.39);
+      c.o.rotation.y=serial*2.39;
+    }
   }
   const smooth=t=>{const x=Math.max(0,Math.min(1,t));return x*x*(3-2*x);};
   const relax=(v,d,k,dt)=>v+(d-v)*(1-Math.exp(-k*dt));
@@ -76,7 +81,7 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     onContact(at,'melee',material);
     pitchSpring.push(kind==='solid'?.24:.37);rollSpring.push(melee.side*.27);
   });
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,owned=[-1,0],
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,owned=[-1,...style.flatMap((spec,i)=>spec.starter?[i]:[])],
     names=style.map(n=>n.label.split(' · ').at(-1));
   let selected=-1,pending=-1,swap=null,aiming=false,ads=0,t0=null,step=0,clock=0;
   let moving=0,running=0,strafe=0,inertia=0,previousYaw=player.body.rotation.y,wheel=0,wheelAt=0,wheelStepAt=-1000;
@@ -95,6 +100,7 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     setData(hud.root,'armed',isArmed?'yes':null);
     setData(hud.root,'melee',fists.group.visible?'yes':null);
     setData(hud.root,'aim',ads>.7?'yes':null);
+    setData(hud.root,'optic',isArmed&&style[selected].kind==='aug'&&ads>.94?'yes':null);
     setData(hud.root,'hit',clock<hitUntil?hitType:null);
     setData(hud.root,'state',isArmed?visual.phase:null);
     setData(hud.root,'wall',wallDistance<.36?'yes':null);
@@ -135,7 +141,7 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     if(eye.fov!==fov||eye.aspect!==camera.aspect){eye.aspect=camera.aspect;eye.fov=fov;eye.updateProjectionMatrix();}
     const base=camera.userData.baseFov;
     if(base){
-      const worldFov=base*(1-ads*(selected===0?.20:.15));
+      const worldFov=base*(1-ads*(style[selected]?.kind==='aug'?.25:selected===0?.20:.15));
       if(Math.abs(camera.fov-worldFov)>.045){camera.fov=worldFov;camera.updateProjectionMatrix();}
     }
   }
@@ -182,9 +188,9 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
       flash.visible=false;
     }else{
       if(n.kind!=='shotgun'&&n.kind!=='archive')eject(n);
-      flash.visible=n.kind!=='archive';
+      flash.visible=n.kind!=='archive'&&n.kind!=='aug';
       if(flash.visible){flash.position.fromArray(n.emit);flash.rotation.z=(serial*2.39996)%6.28318;}
-      else archiveFX.fire(n.emit,held,serial,reduced);
+      else archiveFX.fire(n.emit,held,serial,reduced,n.kind==='aug');
       fx.beginVolley();let nearest=Infinity,material;
       for(let i=0;i<n.pattern;i++){
         const az=(i-1)*Math.PI*.5+serial*2.39996,
@@ -319,22 +325,39 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     held.rotation.set(-.039*rest+sway*.020*comfort+rise*1.31-holster*.74-lookDown*.26-handling*.141+breath-wall*.48,
       n.yaw*rest+inertia*.008*rest+sway*.011*comfort+.069*handling+yawKick*1.7+wall*.12,
       -strafe*.037*rest+holster*.23+running*.105*rest-.025*rest-.12*handling+roll*1.3);
+    const aug=n.kind==='aug',cant=aug?loading:0;
+    if(aug){
+      const settle=smooth((visual.reload-.66)/.055)-smooth((visual.reload-.715)/.085);
+      held.rotation.z-=.44*cant+.047*settle;
+      held.rotation.y+=.21*cant;
+      held.rotation.x+=.027*settle+running*.09*rest;
+    }
     sightAnchor.fromArray(n.sight).applyQuaternion(held.quaternion);
     held.position.set((n.hold[0]+running*.042)*rest+sway*.013*comfort*rest-inertia*.005*rest-sightAnchor.x*ads,
       n.hold[1]*rest-sightAnchor.y*ads+(bob*.012*comfort-landing*.020*comfort-(grounded?0:.032))*rest-
       running*.070*rest-holster*.41-lookDown*.19+breath*.8-wall*.071,
       n.hold[2]+ads*.052+kick+holster*.020+wall*.08);
-      device.animate(age,visual);
+      if(aug){
+        held.position.x-=.126*cant;
+        held.position.y+=.092*cant;
+        held.position.z+=.039*ads-.165*cant;
+      }
+      device.animate(age,visual,ads);
+      pose.release?.(device.release);
       const support=pose.nodes[0];
       support.position.fromArray(n.fore).add(device.left);
-      support.rotation.set(-.34*handling,.16*handling,-.29*handling);
+      if(device.handTurn)support.rotation.copy(device.handTurn);
+      else support.rotation.set(-.34*handling,.16*handling,-.29*handling);
       for(const [i,a] of arms.entries()){
         const node=pose.nodes[i];
         a.wrist.copy(pose.wrists[i]).applyQuaternion(node.quaternion).add(node.position).applyQuaternion(held.quaternion).add(held.position);
         a.elbow.set(a.side*(i===1?.277:.251)+.128*rest,-.428+bob*.020*comfort-holster*.16,-.226);
         a.end.copy(a.wrist).lerp(a.elbow,.042);
         link(a.forearm,a.elbow,a.end,.128,.111);a.wrap.position.copy(a.wrist).lerp(a.elbow,.067);
-        a.wrap.scale.set(.082,.074,.073);a.wrap.quaternion.copy(a.forearm.quaternion);
+        a.wrap.geometry=aug?punchCuff:shell;
+        if(aug)a.wrap.scale.set(.094,.052,.090);
+        else a.wrap.scale.set(.082,.074,.073);
+        a.wrap.quaternion.copy(a.forearm.quaternion);
       }
     }
     const changingBody=body.update({step,moving,running,strafe,grounded,landing,pitch:camera.parent.rotation.x,crouch:player.motion.crouch});

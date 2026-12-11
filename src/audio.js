@@ -294,6 +294,17 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
     const archive=kind==='archive',rifleSound=kind==='rifle'||kind==='pistol'||archive;
     const file=kind==='bow'?'bow_fire_0'+(1+n%3):rifleSound?'rifle_field_'+(1+n%2):'shotgun_field';
     const wet=space==='cellar'?.36:space==='hall'?.24:.07;
+    if(kind==='aug'){
+      // Alternate the field recordings under a short attack, low thump
+      // and a close off-centre clack. Keep a dry transient without samples.
+      const recorded=sample('rifle_field_'+(1+n%2),.46,v*1.065,.045,wet*.83);
+      grit(sfx,t,.023,recorded?.13:.48,780,6900,{attack:.001,pan:.04,wet,rate:v});
+      grit(sfx,t+.004,.081,recorded?.14:.43,100,1520,{attack:.002,wet:wet+.08,rate:v*.87});
+      tone(sfx,t+.005,139*v,.064,.115,{attack:.001,end:63*v,wet:wet*.7});
+      grit(sfx,t+.038,.026,.097,1350,4120,{attack:.001,pan:.26,wet:.06,rate:v});
+      grit(sfx,t+.068,.141,.064,220,1630,{attack:.013,pan:-.21,wet:wet+.15,rate:.87*v});
+      return;
+    }
     if(kind!=='bow')grit(sfx,t,.027,kind==='shotgun'?.086:.055,1050,5200,{attack:.001,pan:.08,wet:wet*.55,rate:v});
     if(archive){
       grit(sfx,t+.006,.073,.148,115,1320,{attack:.001,wet:wet+.05,rate:.78});
@@ -322,6 +333,16 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
   function weaponAction(kind,phase){
     if(!live())return;
     const t=ctx.currentTime+.007,open=phase==='open',bow=kind==='bow',v=.93+.14*random();
+    if(kind==='aug'&&['mag-out','mag-in','settle'].includes(phase)){
+      const seat=phase==='mag-in',cloth=phase==='settle';
+      grit(sfx,t,cloth?.165:seat?.051:.105,cloth?.078:.149,cloth?240:530,cloth?2300:4110,
+        {attack:cloth?.033:.003,pan:cloth?-.24:.15,wet:.09,rate:v});
+      if(!cloth){
+        tone(sfx,t+.003,(seat?249:428)*v,.053,.074,{end:seat?178:283,attack:.001,wet:.09,pan:.14});
+        grit(sfx,t+(seat?.018:.062),.033,.13,1070,5250,{attack:.001,pan:.13,wet:.07,rate:v});
+      }
+      return;
+    }
     if(phase.startsWith('archive-')){
       const lift=phase==='archive-open',seat=phase==='archive-seat';
       grit(sfx,t,lift?.099:seat?.034:.062,seat?.11:.18,seat?760:435,seat?3600:4580,{attack:.002,wet:.10,pan:.13,rate:v});

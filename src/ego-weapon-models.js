@@ -1,3 +1,4 @@
+import {augModel} from './ego-aug.js';
 import {archiveModel} from './ego-archive-model.js';
 
 // Outer shells only. Apertures and moving trim are authored for the
@@ -11,6 +12,7 @@ export function bowCharge(age){
 export const pumpShift=age=>.047*(ramp(.17,.37,age)-ramp(.40,.67,age));
 
 export function buildWeapon(T,spec,assembly,m,loadedBolt){
+  if(spec.kind==='aug')return augModel(T,spec,assembly,m);
   if(spec.kind==='archive')return archiveModel(T,spec,assembly,m);
   const type=spec.kind,A=assembly(spec.label),{profile,box,cyl,sculpt,turned,bezel,bolt,stamp}=A;
   const left=new T.Vector3();
