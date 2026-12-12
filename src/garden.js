@@ -17,6 +17,7 @@ import {ORANGERY_CENTER,orangeryWing,ORANGERY_PAVILION_X,orangeryTreeClear} from
 import {layParkPaths,woodlandDensity} from './park-plan.js';
 import {addGateApproaches} from './garden-approach.js';
 import {addPathVerge} from './path-verge.js';
+import {festivalDeck,onDeck} from './festival-interior.js';
 import {addParkFestival} from './park-festival.js';
 import {festivalClear} from './festival-layout.js';
 import {greyLaneClear,GREY_SITE} from './grey-plan.js';
@@ -149,6 +150,7 @@ export function addGarden(T, scene, world, finish) {
   wcLink.name='Seitlicher Weg zum WC';wcLink.receiveShadow=true;group.add(wcLink);floors.push(wcLink);
   const plants=plantGarden(T,group,world,[...sites,...PLAZA_TREES],(x,z)=>{
     const puddle=((x-BERG_POOL.x)/(BERG_POOL.rx+.24))**2+((z-BERG_POOL.z)/(BERG_POOL.rz+.24))**2;
+    if(onDeck(x,z))return 0;
     if(puddle<1||Math.hypot(x-WEATHER_ZERO.x,z-WEATHER_ZERO.z)<.76)return 0;
     if(z>-17.35||!insidePerimeter(x,z)||parkFacadeClearance(x,z,.5)||
        x< -47.9&&x<orangeFront(z)+.39)return 0;
@@ -170,10 +172,10 @@ export function addGarden(T, scene, world, finish) {
   const orangery=addOrangery(T,group,world,finish);
   addParkArchitecture(T,group,world,finish);
   addParkMonuments(T,group,world,terrain.height,finish);
-  const festival=addParkFestival(T,scene,world,terrain.height);
+  const festival=addParkFestival(T,scene,world,terrain.height),deck=festivalDeck(terrain.height);
   return {
-    floors,bench,benchCover,orangery,festival, heightAt:(x,z)=>z<=-17&&insidePerimeter(x,z)?terrain.height(x,z):null,
-    surfaceAt:(x,z)=>z<=-17&&insidePerimeter(x,z)?(network.edge(x,z)<.17?'gravel':'lawn'):approaches.surfaceAt(x,z),
+    floors,bench,benchCover,orangery,festival, heightAt:(x,z)=>onDeck(x,z)?deck:z<=-17&&insidePerimeter(x,z)?terrain.height(x,z):null,
+    surfaceAt:(x,z)=>onDeck(x,z)?'hall':z<=-17&&insidePerimeter(x,z)?(network.edge(x,z)<.17?'gravel':'lawn'):approaches.surfaceAt(x,z),
     update:(position,time,quality)=>{plants(position,time,quality);flowers(position,quality);verge(position)}
   };
 }

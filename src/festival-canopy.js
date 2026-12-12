@@ -8,7 +8,7 @@ const roof=x=>4.76-Math.abs(x)*.293;
 // Hand-painted letter contours traced from the supplied UEDV reference.
 function paintWordmark(c){
   c.save();c.translate(88,26);c.scale(.78,.87);
-  c.strokeStyle='#2e1bea';c.lineWidth=31;c.lineCap='round';c.lineJoin='round';
+  c.strokeStyle='#f9eacc';c.lineWidth=31;c.lineCap='round';c.lineJoin='round';
   function stroke(draw){c.beginPath();draw();c.stroke();}
   stroke(()=>{
     c.moveTo(39,24);c.bezierCurveTo(24,76,6,145,13,198);
@@ -38,15 +38,18 @@ function paintWordmark(c){
 function clubBanner(T){
   const sheet=document.createElement('canvas');sheet.width=1024;sheet.height=420;
   const c=sheet.getContext('2d'),random=randomSource(4169);
-  c.fillStyle='#faf9f2';c.fillRect(0,0,1024,420);
+  c.fillStyle='#183f3b';c.fillRect(0,0,1024,420);
   for(let i=0;i<7700;i++){
     c.fillStyle=i%3?'#6e87ac0b':'#9f895718';c.fillRect(random()*1024,random()*420,1+random()*4,.8+random()*2.1);
   }
-  c.strokeStyle='#8a9fc8';c.lineWidth=2;c.setLineDash([8,6]);c.strokeRect(12,12,1000,396);c.setLineDash([]);
-  paintWordmark(c);
-  c.fillStyle='#243687';c.textAlign='center';c.font='bold 42px system-ui';
-  c.fillText('DART-SPINNER UEHLFELD',512,328,956);
-  c.font='bold 23px monospace';c.fillText("ZWANNI'S FUNNY!   /   BIER · DART · MUSIK",512,376,915);
+  c.strokeStyle='#d5aa64';c.lineWidth=6;c.strokeRect(12,12,1000,396);c.lineWidth=2;c.strokeRect(25,25,974,370);
+  c.save();c.translate(135,12);c.scale(.74,.805);paintWordmark(c);c.restore();
+  for(const sign of [-1,1]){
+    c.beginPath();c.moveTo(512+sign*390,155);c.lineTo(512+sign*460,155);c.stroke();
+  }
+  c.fillStyle='#ffe9b7';c.textAlign='center';c.font='bold 42px system-ui';
+  c.fillText('DART-SPINNER UEHLFELD',512,297,925);
+  c.font='bold 23px monospace';c.fillText("ZWANNI'S FUNNY!   /   BIER · DART · MUSIK",512,356,915);
   const texture=new T.CanvasTexture(sheet);texture.colorSpace=T.SRGBColorSpace;
   texture.anisotropy=6;return texture;
 }
@@ -55,10 +58,10 @@ export function festivalCanopy(T,root,k,m,localY,wall){
   const fabric=(color)=>{
     const textures=sharedSet(T,'canvas',512);
     return new T.MeshStandardMaterial({...textures,
-      color,side:T.DoubleSide,roughness:.88,emissive:0x62778b,emissiveIntensity:.13
+      color,side:T.DoubleSide,roughness:.88,emissive:0x856641,emissiveIntensity:.068
     });
   };
-  m.roofWhite=fabric(0xfffefa);m.roofFold=fabric(0xf4f4f1);m.tentWall=fabric(0xfcfbf7);
+  m.roofWhite=fabric(0xfff2d2);m.roofFold=fabric(0x356058);m.tentWall=fabric(0xf4e4c4);
   m.tentHem=fabric(0xe8ebf0);
   m.tentPiping=new T.MeshStandardMaterial({color:0xe8e3d8,roughness:.77});
   m.tentClear={cast:false,material:new T.MeshPhysicalMaterial({
@@ -88,7 +91,7 @@ export function festivalCanopy(T,root,k,m,localY,wall){
   function gable(z){
     for(let i=0;i<24;i++){
       const a=-half+i*(half/12),b=a+half/12;
-      face(i%5===2?'roofFold':'tentWall',[a,eave,z],[b,eave,z],[b,roof(b)-.061,z],[a,roof(a)-.061,z]);
+      face('tentWall',[a,eave,z],[b,eave,z],[b,roof(b)-.061,z],[a,roof(a)-.061,z]);
     }
     for(const sign of [-1,1])seam([sign*half,roof(half)-.063,z],[0,roof(0)-.061,z],.018);
   }
@@ -147,13 +150,13 @@ export function festivalCanopy(T,root,k,m,localY,wall){
     }
     for(const X of [left-.039,right+.039])k.round('galv',X,1.46,z-.017,.059,2.91,.059,.008);
     if(isFront){
-      const signX=x,signY=2.725;
-      k.round('tentHem',signX,signY,z+.024,gap*.638,.27,.033,.011);
+      const signX=x,signY=2.615;
+      k.round('tentHem',signX,signY,z+.024,gap*.638,.184,.033,.011);
       const sheet=document.createElement('canvas');sheet.width=512;sheet.height=84;
-      const c=sheet.getContext('2d');c.fillStyle='#f9fbff';c.fillRect(0,0,512,84);
-      c.textAlign='center';c.fillStyle='#243687';c.font='bold 42px system-ui';c.fillText('EINGANG',256,59);
+      const c=sheet.getContext('2d');c.fillStyle='#1b3d39';c.fillRect(0,0,512,84);
+      c.textAlign='center';c.fillStyle='#f4d293';c.font='bold 42px Georgia';c.fillText('EINGANG',256,59);
       const map=new T.CanvasTexture(sheet);map.colorSpace=T.SRGBColorSpace;
-      const label=new T.Mesh(new T.PlaneGeometry(gap*.609,.241),new T.MeshBasicMaterial({map}));
+      const label=new T.Mesh(new T.PlaneGeometry(gap*.609,.164),new T.MeshBasicMaterial({map}));
       label.position.set(x,signY,z+.046);label.userData.noSceneQuery=true;root.add(label);
     }
   }

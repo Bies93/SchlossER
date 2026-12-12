@@ -1,3 +1,4 @@
+import {FESTIVAL,FESTIVAL_PENDANTS} from './festival-layout.js';
 import {LAMP_SITES} from './world-layout.js';
 
 export function addFixtures(T,scene,world,floorHeight){
@@ -39,6 +40,11 @@ export function addFixtures(T,scene,world,floorHeight){
       stamp(square,metal,x+sx*.128,center,z+sz*.128,.022,.38,.022);
     return {x,z,y:center,base,wall,side};
   });
+  // Use the nearest-light pool for the pendant fixtures as well.
+  for(const [x,z] of FESTIVAL_PENDANTS){
+    const base=floorHeight(FESTIVAL.x+x,FESTIVAL.z+z);
+    lamp.push({x:FESTIVAL.x+x,z:FESTIVAL.z+z,base,y:base+2.56+Math.abs(x)*.038,pendant:true});
+  }
   for(const {geometry,mat,poses} of details.values()){
     const mesh=new T.InstancedMesh(geometry,mat,poses.length);
     poses.forEach((pose,i)=>mesh.setMatrixAt(i,pose));mesh.computeBoundingSphere();
@@ -61,7 +67,7 @@ export function addFixtures(T,scene,world,floorHeight){
   // The emitted pools still share one small indexed mesh and draw call.
   const grid=8, pos=[],uv=[],tri=[];
   for(const p of lamp){
-    const start=pos.length/3,W=p.wall?8.3:9.7,H=p.wall?8.7:9.7;
+    const start=pos.length/3,W=p.pendant?4.65:p.wall?8.3:9.7,H=p.pendant?4.78:p.wall?8.7:9.7;
     for(let j=0;j<=grid;j++)for(let i=0;i<=grid;i++){
       const u=i/grid,v=j/grid,x=p.x+(u-.5)*W,z=p.z+(v-.5)*H+(p.wall?1.2*p.side:0);
       pos.push(x,(z<=-17?Math.max(p.base-.039,floorHeight(x,z)):p.base)+.011,z);uv.push(u,v);
@@ -100,7 +106,8 @@ export function addFixtures(T,scene,world,floorHeight){
       if(!p){spot.intensity=0;return}
       spot.position.set(p.x,p.y-.09,p.z);
       spot.target.position.set(p.x,p.base,p.z+(p.wall?2.3*p.side:0));
-      spot.intensity=70*level*(1-T.MathUtils.smoothstep(Math.sqrt(d2[i]),24,40));
+      spot.color.setHex(p.pendant?0xffd2a1:0xffad68);
+      spot.intensity=(p.pendant?38:70)*level*(1-T.MathUtils.smoothstep(Math.sqrt(d2[i]),24,40));
     });
   }
   setLevel(0);

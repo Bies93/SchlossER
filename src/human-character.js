@@ -24,7 +24,7 @@ const wear={
   grey:{bulk:.29,weather:.14,shoe:0x726963},
   festZwanni:{palette:[0x454757,0x4c7c77,0xdfc285],hair:0x412e27,weather:.15,bulk:.47,mess:.47},
   festAnni:{palette:[0x534752,0xbc7773,0xd1ac89],hair:0x715443,weather:.13,bulk:.14},
-  festKalle:{palette:[0x303a4a,0xd18a55,0xd1a881],hair:0x624337,weather:.11,bulk:.21},
+  festKalle:{palette:[0x283442,0x346159,0xd1a881],hair:0x624337,weather:.11,bulk:.21},
   festRudi:{palette:[0x51483d,0x7b89ac,0xc7af8b],hair:0x8e714f,weather:.18,bulk:.34},
   bergWirt:{palette:[0x49372d,0xc2ac8b,0xe2cbb0],bodice:0x994538,hair:0x94775d,weather:.22},
   bergLeni:{palette:[0x514041,0xbbb99f,0xe3cfb4],bodice:0x266050,hair:0x684031,weather:.09},
@@ -85,7 +85,7 @@ function personalize(T,lib,id,base,eyeY){
     copperHair=id==='niklas'&&(hair||brow),freckles=id==='niklas'&&skin,
     blondHair=(id==='bergFritz'||id==='labPatient')&&(hair||brow),bonsShirt=id==='bergFritz'&&cloth,jakeScalp=id==='gardenHannes'&&skin,
     ritual=/^(?:Ritual|LabCoat|Apron|Visitor)/.test(m.name),
-    hoodie=id==='festZwanni',team=cloth&&id.startsWith('fest'),
+    hoodie=id==='festZwanni',festival=id.startsWith('fest'),team=cloth&&festival,
     grey=id==='grey',bies=id==='labPatient'&&cloth,
     visitorPalette=cloth&&!team?p.palette:null,vec=hex=>new T.Color(hex).toArray().map(x=>x.toFixed(4)).join(',');
   const visitorColors=visitorPalette?.map(vec);
@@ -104,7 +104,7 @@ function personalize(T,lib,id,base,eyeY){
   if(/Helm|Cap|RitualCloth|FieldBelt|FieldJacketHem|LabCoatSkirts|Apron/.test(m.name))m.side=T.DoubleSide;
   if(skin||cloth||field||ritual||copperHair||blondHair||grey&&(hair||brow)){
     m.customProgramCacheKey=()=> 'schlosser-humans-4-'+(skin?'skin':'cloth')+
-      (field||formal||ritual||staff||visitorColors||team||hoodie||grey||copperHair||blondHair?'-'+id+m.name:(skin&&p.decay)||freckles||jakeScalp?'-'+id:'-'+(p.weather??0));
+      (field||formal||ritual||staff||visitorColors||festival||grey||copperHair||blondHair?'-'+id+m.name:(skin&&p.decay)||freckles||jakeScalp?'-'+id:'-'+(p.weather??0));
     m.onBeforeCompile=sh=>{
       sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 castP;')
         .replace('#include <begin_vertex>','#include <begin_vertex>\ncastP=position;');
@@ -235,7 +235,41 @@ function personalize(T,lib,id,base,eyeY){
             top=mix(outer,tee,insert);
             jersey=smoothstep(.920,.983,yy);
           `:''}
+          float seamDist=abs(xx-(.145+.015*sin(yy*27.)));
+          float clothDetail=1.-smoothstep(.002,.012,castD);
+          float seamThread=(1.-smoothstep(.001,.0035,seamDist))*(.45+.32*cos(yy*496.));
+          float crumple=castNoise(vec3(castP.x*16.,castP.y*84.,castP.z*23.))-.5;
+          float knit=.45*sin(xx*1148.+castP.z*792.)+.55*cos(yy*1131.+castP.z*844.);
+          pants*=1.+crumple*.21+clothDetail*(seamThread*.32+knit*.09);
+          float trimBand=1.-smoothstep(.003,.008,abs(yy-.981));
+          top*=1.+crumple*.14+clothDetail*(knit*.07+trimBand*.13);
+          ${id==='festRudi'?`
+            float checkX=smoothstep(.35,.52,abs(fract((xx+.014*castP.z)*19.)-.5));
+            float checkY=smoothstep(.29,.48,abs(fract(yy*19.)-.5));
+            top=mix(top,vec3(.39,.46,.49),.31*(checkX+checkY))*cotton;
+          `:''}
+          ${id==='festKalle'?`
+            float offset=abs(yy-1.25+.23*xx);
+            top=mix(top,vec3(.63,.45,.26),.64*(1.-smoothstep(.016,.022,offset)));
+          `:''}
           diffuseColor.rgb=mix(pants,top,jersey);
+        `:''}
+        ${festival&&skin?`
+          vec2 fv=vec2(abs(castP.x),castP.y-${eyeY.toFixed(4)});
+          float maskFace=smoothstep(.074,.118,castP.z)*(1.-smoothstep(.071,.088,fv.x));
+          vec2 eyeShade=(fv-vec2(.032,-.009))*vec2(47.,84.);
+          vec2 blush=(fv-vec2(.044,-.035))*vec2(36.,61.);
+          float beardZone=(1.-smoothstep(-.097,-.037,fv.y))*smoothstep(-.157,-.119,fv.y);
+          float lipZone=1.-smoothstep(.017,.039,length((fv-vec2(0.,-.068))*vec2(.84,1.58)));
+          float pepper=castNoise(castP*846.);
+          diffuseColor.rgb*=1.-.19*maskFace*exp(-dot(eyeShade,eyeShade));
+          diffuseColor.rgb*=mix(vec3(1.),vec3(1.055,.909,.877),maskFace*exp(-dot(blush,blush)));
+          ${id==='festZwanni'||id==='festRudi'?`
+            diffuseColor.rgb*=1.-maskFace*(1.-lipZone)*beardZone*(.29+.43*pepper);
+          `:''}
+          ${id==='festAnni'?`
+            diffuseColor.rgb*=1.-maskFace*exp(-dot(blush,blush))*.42*smoothstep(.73,.85,pepper);
+          `:''}
         `:''}
         ${hoodie&&skin?`
           // Continue the crew-neck underneath the base mesh's open collar.
@@ -743,18 +777,32 @@ export function createHuman(T,id='base'){
       (role===2?.063:role===0?.092:.027)*(1-sob),glance,sob*.65);
   }
   const festEye=read('eye_r')??read('head');
+  // Orient the palms independently of elbow direction. Work surfaces and
+  // mug handles are palm targets, so convert them back to wrist targets
+  // before the two-bone solve.
+  const festHands=id.startsWith('fest')?['l','r'].map(s=>{
+    const hand=grip(s);
+    return {hand,flat:hand.orient(V(0,.12,-1),V(0,-1,0)),upright:hand.orient(V(0,0,-1),V(1,0,0)),
+      point:V(),wrist:V(),desired:Q()};
+  }):null;
   function festivalPose(t,role,phase,look=0,talk=0,props={}){
     const zw=role===0,bar=role===1,dj=role===2,guest=role===3,
-      working=1-clamp(talk*1.5),weight=sin(t*.78+role*.79),gesture=talk*(.65+.35*sin(t*4.2)),
+      working=1-clamp(props.focus??talk*1.5),weight=sin(t*.78+role*.79),gesture=(props.gesture??talk)*(.65+.35*sin(t*4.2)),
       aim=zw?(progress(.08,.34,phase)-progress(.493,.555,phase))*working:0,
       release=zw?(progress(.48,.555,phase)-progress(.64,.86,phase))*working:0,
       set=zw?(progress(.05,.15,phase)-progress(.70,.95,phase))*working:0,
       wash=(props.clean??0)*working,sip=(props.sip??0)*working,
       cue=dj?(props.cue??0)*working:0;
-    const bend=.022+bar*.143*wash+dj*(.096-.055*gesture)+guest*(.034-.085*sip)+release*.131;
-    torso(.024*weight-.024*set,-.019-.014*set-.008*wash-.011*release,.021*set+.061*release+.045*wash,
-      bend,weight*.044-.207*aim+.183*release+.145*gesture*Math.sign(look),.017*weight+.047*aim,
-      t,look,zw?.037*set-.061*aim+.052*release:dj?.126*(1-gesture):bar?.148*wash:guest?-.148*sip:.045);
+    const focus=props.focus??0,beat=dj?(props.beat??0):0;
+    const breath=sin(t*(1.55+role*.13)+.34*sin(t*.67+role));
+    const shift=.033*weight+.014*sin(t*.371+role*3.2);
+    const reach=bar?sin(t*2.64)*wash:0;
+    const bend=.023+.008*breath+bar*.149*wash+dj*(.096-.055*gesture)+guest*(.034-.085*sip)+release*.141;
+    const nod=(props.nod??0)+.026*sin(t*4.86)*talk;
+    torso(shift-.024*set+.036*reach,-.035-.014*set-.008*wash-.011*release+.004*breath-.012*beat,
+      .021*set+.067*release+.054*wash+.012*gesture,
+      bend,weight*.042-.218*aim+.183*release+.18*look+.096*reach+.032*beat,.023*weight+.047*aim+.019*reach,
+      t,look*.78,nod+.034*beat+(1-focus)*(zw?.037*set-.061*aim+.052*release:dj?.171*(1-gesture):bar?.198*wash:guest?-.17*sip:.045));
     for(const [i,s] of ['l','r'].entries()){
       const sign=i===0?1:-1,a=read('foot_'+s);
       solve(LIMB[s].leg,a.x*(zw?1.29:1.12),a.y,a.z+(zw?sign*-.105:sign*.029),sign*.18,-.035,1);
@@ -762,33 +810,59 @@ export function createHuman(T,id='base'){
       let x=sign*(.205+.034*gesture),y=hipsY-.13+.239*gesture,z=.086+.19*gesture,rx=.11,close=.33;
       if(zw&&i===1){
         x=mix(-.216,-.135,aim)+.045*release;
-        y=mix(hipsY+.07,festEye.y-.103,aim)+release*.43;
-        z=mix(.119,festEye.z+.176,aim)+release*.379;
+        y=mix(hipsY+.07,festEye.y-.103,aim)+release*(.492-.068*progress(.58,.72,phase));
+        z=mix(.119,festEye.z+.176,aim)+release*.454;
         rx=.11+.37*aim-.64*release;close=.69+.18*aim-.51*release;
       }else if(zw){
         y+=.102+.068*set;z+=.077+.038*set;
-      }else if(bar){
-        const sweep=sin(t*2.64)*.093*wash;
-        x=mix(sign*.206+.059*gesture,i===1?-.161+sweep:.263,working);
-        y=mix(y,1.075/size+.027*(1-wash),working);
-        z=mix(z,i===1?.326+.108*wash:.30+.050*wash,working);
-        rx=-(i===1?.15+.18*wash:.10);close=.33+.21*wash*(i===1);
-      }else if(dj){
-        const taps=.018*Math.max(0,sin(t*13+i*1.58))*cue;
-        x=mix(x,sign*(i===1?.213:.353)+.031*sin(t*(i===1?1.18:2.4))*cue,working);
-        y=mix(y,1.061/size+taps+.048*(1-cue),working);
-        z=mix(z,.346+.064*cue+.031*sin(t*1.07+i)*cue,working);
-        rx=-.21+.074*sin(t*2.34+i)*cue;close=.28+.24*(i===0)*cue;
-      }else if(guest&&i===1){
-        x=mix(-.173,-.104,sip);y=mix(hipsY+.184,festEye.y-.193,sip);
-        z=mix(.266,festEye.z+.137,sip);rx=.10-.46*sip;close=.72;
-      }else if(guest){
-        y=mix(y,1.105/size+.023*sin(t*1.65),working);z=mix(z,.414+.055*sin(t*1.8),working);
-        rx=-.26+.1*sin(t*2.78)*working;close=.36+.33*working;
+      }else{
+        const {hand,flat,upright,point,wrist,desired}=festHands[i];
+        const drinking=guest&&i===1;
+        if(drinking){
+          bones.get('eye_r').getWorldPosition(point).applyMatrix4(worldInverse);
+          x=mix(-.196,point.x-.075,sip);
+          y=mix(hipsY+.241,point.y-.092,sip);
+          z=mix(.342,point.z+.112,sip)+.114*sin(sip*Math.PI);
+          desired.setFromEuler(e.set(-.63*sip,.15*(1-sip),.036*sin(t*1.6))).multiply(upright);
+          close=1.02;
+        }else{
+          if(bar){
+            x=mix(sign*.225,i===1?-.174+reach*.134:.246,working);
+            y=mix(1.151,i===1?1.133-.057*wash:1.074,working)/size;
+            z=mix(.278,i===1?.44+(.068+.046*sin(5.28*t))*wash:.392,working)/size;
+            close=i===1?.15-.114*wash:.087;
+          }else if(dj){
+            const taps=.018*Math.max(0,sin(t*13+i*1.58))*cue;
+            x=mix(sign*.22,sign*(i===1?.233:.337)+.031*sin(t*(i===1?1.18:2.4))*cue,working)/size;
+            y=mix(1.22,(i===0?1.136:1.067)+taps+.026*(1-cue),working)/size;
+            z=mix(.293,(i===0?.545:.45)+(i===0?.043:.137)*cue+.019*sin(t*1.07+i)*cue,working)/size;
+            close=.19-.098*cue;
+          }else{
+            y=mix(1.17,1.116+.009*sin(t*1.65),working)/size;
+            z=mix(.262,.488+.047*sin(t*1.8),working)/size;
+            close=.14;
+          }
+          desired.setFromEuler(e.set(-.23*gesture,-sign*(.095+gesture*.43),.32*gesture*sign)).multiply(flat);
+          const accent=gesture*(.55+.45*sin(t*3.78+role+i*2.8));
+          x+=sign*.083*accent;y+=.223*accent;z+=.149*accent;
+        }
+        desired.premultiply(bodyQ);
+        point.set(x,y,z).applyMatrix4(body.matrixWorld);
+        hand.wristAt(point,desired,wrist).applyMatrix4(worldInverse);
+        solve(LIMB[s].arm,wrist.x,wrist.y,wrist.z,sign*.76,-.55,-.49);
+        hand.hold(desired,close);
+        continue;
+      }
+      if(i===0){
+        const emphasize=gesture*(.55+.45*sin(t*3.78+role+i*2.8));
+        x+=sign*.073*emphasize;y+=.182*emphasize;z+=.13*emphasize;
+        rx-=.21*emphasize;
       }
       solve(LIMB[s].arm,x,y,z,sign*.73,-.44,-.58);
       rot('hand_'+s,rx,sign*(.14+.08*aim),(.075+.08*release)*sign);
-      curl(s,close);
+      const {hand,desired}=festHands[i];
+      hand.socket.getWorldQuaternion(desired);
+      hand.hold(desired,close*.82);
     }
     face(t,5.4+role,talk,.032+release*.04,(dj?.106:.04)*(1-gesture)-sip*.07,look);
   }
@@ -1236,7 +1310,7 @@ export function createHuman(T,id='base'){
     return Number.isFinite(nearest)?nearest*side:null;
   }
   pose(0,0,0,0,0,0,.2);
-  const rig={actor,pose,dance,altarWork,deskWork,infoPose,archivePose,chartPose,wardSeat,visitorPose,factoryPose,tavernPose,festivalPose,greyPose,vialSocket:vialGrip?.socket,counterPose,counterMount,chairPose,tankPose,meditate,grip,walk,run,groundedY,npcInfo,reaction,reactionTick,isReacting,controllable,alive,chokePose,
+  const rig={actor,festivalPalm:festHands?.[1].hand.socket,pose,dance,altarWork,deskWork,infoPose,archivePose,chartPose,wardSeat,visitorPose,factoryPose,tavernPose,festivalPose,greyPose,vialSocket:vialGrip?.socket,counterPose,counterMount,chairPose,tankPose,meditate,grip,walk,run,groundedY,npcInfo,reaction,reactionTick,isReacting,controllable,alive,chokePose,
     boxPose,atStation:()=>alive()&&!npcInfo?.hostile,
     resetBoxPose(){pose(0,0,0,0,0,0,.2);neutralHand('l');neutralHand('r');},
     resetGhoulPose(){

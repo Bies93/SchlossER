@@ -1,10 +1,11 @@
+import {tailor} from './festival-tailoring.js';
 import {carpentry} from './berg-props.js';
 import {weaponSwatch} from './weapon-finishes.js';
 
 const labels={festZwanni:'ZWANNI',festAnni:'ANNI',festKalle:'KALLE',festRudi:'RUDI'};
 function threadBadge(T,rig,mount,id){
   const shirtY=rig.restPoint('upperarm_l').y-.083;
-  const x=.119,w=.104,h=.051;
+  const x=id==='festAnni'?.003:.108,w=id==='festAnni'?.087:.094,h=.046;
   const sheet=document.createElement('canvas');sheet.width=224;sheet.height=108;
   const c=sheet.getContext('2d');
   c.fillStyle='#23314a';c.fillRect(0,0,224,108);
@@ -15,7 +16,7 @@ function threadBadge(T,rig,mount,id){
   const g=new T.PlaneGeometry(w,h,2,1),p=g.attributes.position;
   for(let i=0;i<p.count;i++){
     const X=x+p.getX(i),Y=shirtY+p.getY(i);
-    p.setXYZ(i,X,Y,(rig.costumeDepth(X,Y)??.108)+.012);
+    p.setXYZ(i,X,Y,id==='festAnni'?.196:(rig.costumeDepth(X,Y)??.108)+.012);
   }
   g.computeVertexNormals();
   const badge=new T.Mesh(g,new T.MeshStandardMaterial({map,roughness:.94,
@@ -24,15 +25,9 @@ function threadBadge(T,rig,mount,id){
 }
 
 export function festivalOutfit(T,rig,id,m){
-  const chest=rig.costumeMount('spine_03'),neck=rig.restPoint('neck_01'),p=rig.restPoint('spine_03');
+  const chest=rig.costumeMount('spine_03'),neck=rig.restPoint('neck_01');
   threadBadge(T,rig,chest,id);
-  if(id==='festAnni'){
-    const clothes=carpentry(T,chest,m);
-    clothes.round('linen',0,p.y-.201,.136,.298,.263,.019,.009);
-    clothes.round('paintBlue',0,p.y-.184,.149,.315,.023,.014,.005);
-    clothes.round('plankAlt',0,p.y-.268,.151,.165,.083,.014,.004);
-    clothes.flush('Anni · Schürze');
-  }
+  tailor(T,rig,id,m);
   if(id!=='festZwanni')return;
 
   const knit=weaponSwatch(T,'twill');

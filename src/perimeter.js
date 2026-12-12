@@ -1,6 +1,7 @@
 import {addSchlossplatz} from './schlossplatz.js';
 import {plazaPaving} from './plaza-paving.js';
 import {CITY_FLOOR, PERIMETER, GATES} from './world-layout.js';
+import {townGlass,townLettering} from './town-details.js';
 import {addCityFrontage} from './city-frontages.js';
 import {ageMasonry, repeatSet, sharedSet} from './surface-detail.js';
 import {WC_OUTLINE} from './park-stair.js';
@@ -56,6 +57,17 @@ export function addPerimeter(T,scene,world,finish) {
     curbstone:tinted('SANDSTONE_CUT',0xc4bca9),
     verge:new T.MeshStandardMaterial({color:0x767c57,vertexColors:true,roughness:1})
   };
+  const lettering=townLettering(T,root);
+  materials.shopGlass=materials.glass.clone();
+  Object.assign(materials.shopGlass,{transparent:true,opacity:.31,depthWrite:false,roughness:.18});
+  townGlass(materials.glass);townGlass(materials.litGlass);townGlass(materials.shopGlass);
+  materials.houseStone.color.setHex(0xfaf6ee);
+  materials.lintel.color.setHex(0xfffaf0);
+  materials.doors.color.setHex(0xc8b69e);
+  materials.roof.color.setHex(0xe1e7f2);
+  materials.sash.roughness=.55;
+  materials.trimLine.metalness=.29;
+  Object.assign(materials.canvasAwning,sharedSet(T,'canvas',512));
   const setts=repeatSet(T,'setts',512);
   Object.assign(materials.stucco,sharedSet(T,'plaster',512));
   materials.stucco.normalScale.setScalar(.27);
@@ -70,13 +82,16 @@ export function addPerimeter(T,scene,world,finish) {
   Object.assign(materials.setts,setts);materials.setts.normalScale.setScalar(.61);
   const scales={stone:2.6,cap:1.8,base:2.1,lintel:1.8,roof:3.2,tileRoof:1.48,doors:1.25,paving:6,street:1.2,gutter:1.2,cushion:3,walk:4,curbstone:1.7,houseStone:2.5,stucco:1.65};
   const bins=new Map(), white=new T.Color(0xffffff);
-  function quad(m,a,b,c,d,tint=white,offsetU=0,offsetV=0) {
+  function quad(m,a,b,c,d,tint=white,offsetU=0,offsetV=0,topTint=tint) {
     if(!bins.has(m))bins.set(m,{xyz:[],uv:[],colors:[]});
     const bin=bins.get(m), scale=scales[m]??1;
     const u=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2])/scale;
     const v=Math.hypot(d[0]-a[0],d[1]-a[1],d[2]-a[2])/scale;
     const points=c===d?[a,b,c]:[a,b,c,a,c,d];
-    for(const p of points){bin.xyz.push(...p);bin.colors.push(tint.r,tint.g,tint.b);}
+    for(const p of points){
+      const color=p===c||p===d?topTint:tint;
+      bin.xyz.push(...p);bin.colors.push(color.r,color.g,color.b);
+    }
     const s=offsetU/scale,t=offsetV/scale;
     bin.uv.push(s,t,s+u,t,s+u,t+v);
     if(c!==d)bin.uv.push(s,t,s+u,t+v,s,t+v);
@@ -309,7 +324,7 @@ export function addPerimeter(T,scene,world,finish) {
       cap(f,.04,L-.04,3.42,.13,1.50);
       quad('walk',p(width,.00,.02),p(L-width,.00,.02),p(L-width,-.017,1.57),p(width,-.017,1.57));
     } else if(city){
-      addCityFrontage(T,e,f,{box,quad,block,groundY});
+      addCityFrontage(T,e,f,{box,quad,block,groundY,lettering});
       if(e.id===3||e.id===17)plaque(f,1.15,2.94,'Schlossplatz');
       else if(e.id===8||e.id===16)plaque(f,1.15,2.94,'Hauptstraße');
     }
@@ -321,6 +336,7 @@ export function addPerimeter(T,scene,world,finish) {
     if(!city)quad('verge',p(-.15,-.245,-.20),p(f.len+.15,-.245,-.20),
       p(f.len+.15,-.245,-14),p(-.15,-.245,-14));
   }
+  lettering.finish();
   for(const gate of Object.values(GATES))openGate(gate);
   // The interior boundary ties into the palace and the Orangerie rather than
   // drawing another fictitious perimeter across either exterior square.
@@ -384,7 +400,7 @@ export function addPerimeter(T,scene,world,finish) {
     const surf=walkable||m==='verge';
     if(surf)materials[m].side=T.DoubleSide;
     const mesh=new T.Mesh(geo,materials[m]);mesh.name='Einfriedung / '+m;
-    mesh.castShadow=!surf;mesh.receiveShadow=true;root.add(mesh);
+    mesh.castShadow=!surf&&m!=='shopGlass';mesh.receiveShadow=true;root.add(mesh);
     if(walkable)walkSurfaces.push(mesh);
   }
   return {floors:[plaza,...walkSurfaces],windows:materials.litGlass};

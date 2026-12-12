@@ -1,3 +1,4 @@
+import {townGlass} from './town-details.js';
 import {PERIMETER,insidePerimeter} from './world-layout.js';
 import {randomSource,sharedSet} from './surface-detail.js';
 import {WC_CUT} from './park-stair.js';
@@ -41,6 +42,7 @@ export function addBackdrop(T,scene){
     lit:vertex(.60,{emissive:0xc38c55,emissiveIntensity:0}),
     far:new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   };
+  townGlass(materials.glass);townGlass(materials.lit);
   materials.facade.normalScale.setScalar(.19);materials.roof.normalScale.setScalar(.24);
   materials.paving.normalScale.setScalar(.44);
   const groups=new Map();
@@ -129,6 +131,16 @@ export function addBackdrop(T,scene){
       box(bin,'trim',p,l-.025,r+.025,.05,.50,.018,.090,plinth);
       box(bin,'trim',p,l-.08,r+.08,h-.18,h-.035,back-.12,.15,trim);
       const n=Math.max(2,Math.round(w/2.68)),floors=Math.max(2,Math.round(h/2.73));
+      const city=z>0;
+      if(city){
+        box(bin,'trim',p,l-.04,r+.04,h-.31,h-.19,-.12,.19,plinth);
+        box(bin,'trim',p,l-.04,r+.04,h-.075,h+.013,-.13,.205,frame);
+        for(let j=1;j<floors;j++){
+          const y=j*(h-.43)/floors+.22;
+          box(bin,'trim',p,l,r,y,y+.121,-.01,.102,trim);
+        }
+        for(const a of [l+.11,r-.11])box(bin,'trim',p,a-.071,a+.071,.51,h-.38,.01,.093,trim);
+      }
       for(let y=0;y<floors;y++)for(let i=0;i<n;i++){
         const at=l+(i+.5)*w/n,bottom=.65+y*(h-.43)/floors,bw=range(.33,.49),top=bottom+range(1.20,1.54);
         const door=y===0&&i===n-1&&kind!==1;
@@ -140,6 +152,10 @@ export function addBackdrop(T,scene){
           box(bin,'trim',p,at-bw-.08,at+bw+.08,bottom-.06,bottom-.01,.012,.14,trim);
           quad(bin,'trim',p(at-.019,bottom,.047),p(at+.019,bottom,.047),
             p(at+.019,top,.047),p(at-.019,top,.047),frame);
+          if(city){
+            box(bin,'trim',p,at-bw-.094,at+bw+.094,top+.034,top+.121,.015,.125,trim);
+            box(bin,'trim',p,at-bw,at+bw,bottom+.76,bottom+.802,.032,.066,frame);
+          }
           if(kind===1&&(i+y)%3!==0){
             for(const s of [-1,1]){
               const center=at+s*(bw+.14);
@@ -152,9 +168,31 @@ export function addBackdrop(T,scene){
       for(const s of [-1,1])for(const z of [-d*.23,-d*.54,-d*.78]){
         const P=(u,y,v)=>p(s*(r+v),y,z+u);
         if(rng()<.24)continue;
-        quad(bin,'glass',P(-.37,3.29,.012),P(.37,3.29,.012),P(.37,4.52,.012),P(-.37,4.52,.012),shade);
+        for(let j=0;j<(city?floors:1);j++){
+          const low=city?.74+j*(h-.43)/floors:3.29;
+          quad(bin,'glass',P(-.37,low,.012),P(.37,low,.012),P(.37,low+1.23,.012),P(-.37,low+1.23,.012),shade);
+          if(city){
+            box(bin,'trim',P,-.45,.45,low-.083,low,.003,.117,trim);
+            box(bin,'trim',P,-.019,.019,low,low+1.23,.014,.045,frame);
+            box(bin,'trim',P,-.37,.37,low+.73,low+.77,.014,.045,frame);
+          }
+        }
       }
     }
+    // Simple punched windows on the reverse walls visible from the side
+    // streets. Keep the distant silhouettes in the same Lambert batch.
+    const windows=(width,pt)=>{
+      const rows=Math.max(1,Math.floor(h/2.5)),bays=Math.max(2,Math.round(width/3.1));
+      for(let j=0;j<rows;j++)for(let i=0;i<bays;i++){
+        const a=(i+.5)*width/bays,Y=(j+.52)*h/rows;
+        const pane=(m,w,b,t,o,col)=>quad(bin,m,pt(a-w,b,o),pt(a+w,b,o),pt(a+w,t,o),pt(a-w,t,o),col);
+        pane(far??'glass',.465,Y-.61,Y+.71,.031,shade);
+        pane(far??'trim',.546,Y-.692,Y-.603,.057,trim);
+      }
+    };
+    windows(w,(u,y,o)=>p(u+l,y,back-o));
+    if(!detail)windows(w,(u,y,o)=>p(u+l,y,o));
+    if(!detail)for(const s of [-1,1])windows(d,(u,y,o)=>p(s*(r+o),y,-u));
     const roofKind=kind%3,high=h+pitch,over=.21,front=.25,frontSlope=-d*ridge;
     const hipped=roofKind===1?Math.min(w*.19,1.3):0,
       a=p(l-over,h,front),b=p(r+over,h,front),c=p(r+over,h,back-over),e=p(l-over,h,back-over);

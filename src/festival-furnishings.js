@@ -27,9 +27,9 @@ export function festivalFinishes(T,m){
   };
   const textile=sharedSet(T,'canvas',512),wood=sharedSet(T,'fineOak',512),paint=sharedSet(T,'enamel',256);
   const steel=weaponSwatch(T,'machine'),grain=weaponSwatch(T,'rubber');
-  m.plank=finish(0xcb9c68,wood,.625);m.plankAlt=finish(0xb88956,wood,.71);
+  m.plank=finish(0xedc086,wood,.56);m.plankAlt=finish(0xd6ac75,wood,.58);
   m.endgrain=finish(0x966944,wood,.82);m.vinyl=finish(0xe0c1a3,textile,.84);
-  m.benchSteel=finish(0x5b8059,paint,.70,.27);m.paintBlue=finish(0x4c7495,paint,.53,.36);
+  m.benchSteel=finish(0x284c43,paint,.70,.27);m.paintBlue=finish(0x4c7495,paint,.53,.36);
   m.case=finish(0x545964,grain,.91,.10);m.inset=finish(0x2e3441,grain,.86);
   m.pad=finish(0x606a70,grain,.95);m.bright=finish(0xcec6b5,steel,.43,.53);
   m.brushed=finish(0x949c9e,steel,.53,.44);m.cable=finish(0x383432,grain,.88);
@@ -85,9 +85,25 @@ export function festivalFurniture(T,root,k,localY,wall,pad){
   }
   for(const [x,z] of [[-1.82,1.22],[-1.82,2.67],[1.82,1.22],[1.82,2.67],[-3.65,4.07],[3.27,4.07]]){
     const y=localY(x,z);
-    for(const [n,d] of [-.084,.084].entries())board(x,y+.427,z+d,2.32,.061,.158,n===1);
-    for(const X of [x-.86,x+.86])trestle(X,y,z,.408,.34);
-    rod('benchSteel',[x-.91,y+.34,z],[x+.91,y+.34,z],.020);
+    for(let n=-1;n<=1;n++)board(x,y+.428,z+n*.114,2.32,.053,.108,n===0);
+    for(const X of [x-.868,x+.868]){
+      const dir=Math.sign(X-x);
+      trestle(X,y,z,.402,.36);
+      for(const s of [-1,1]){
+        R('benchSteel',X,y+.37,z+s*.116,.089,.073,.035,.005);
+        R('bright',X,y+.371,z+s*.14,.028,.028,.012,.005);
+        rod('brushed',[X,y+.112,z+s*.093],[X-dir*.384,y+.36,z+s*.065],.011);
+        R('pad',X,y+.032,z+s*.152,.139,.04,.113,.009);
+      }
+    }
+    for(const s of [-1,1])R('benchSteel',x,y+.365,z+s*.068,1.96,.053,.036,.005);
+    if(z>4){
+      for(const dx of [-.91,.91]){
+        R('benchSteel',x+dx,y+.622,z+.164,.054,.629,.044,.009,.155);
+        for(const h of [.643,.763,.883])R('brass',x+dx,h,z+.095+(h-.64)*.16,.024,.024,.012,.005);
+      }
+      for(let j=0;j<3;j++)R(j===1?'plankAlt':'plank',x,y+.642+j*.12,z+.132+j*.019,2.31,.111,.046,.009,.155);
+    }
     wall(x,z,2.34,.35);
   }
   for(const [i,x] of [-1.82,1.82].entries()){
@@ -97,12 +113,14 @@ export function festivalFurniture(T,root,k,localY,wall,pad){
       trestle(X,y,z,.734,.70);
       rod('brushed',[X,y+.245,z],[X+(X<x?.37:-.37),y+.708,z],.015);
     }
-    // Narrow checked cloth with real folded ends, not a table-sized sheet.
+    // A woven runner drops over both edges, with a folded selvedge.
     for(let j=0;j<9;j++)for(let l=0;l<4;l++){
-      B((j+l)%2?'clothTwo':'clothOne',x-.115+l*.073,y+.791,z-.272+j*.067,.072,.003,.066);
+      B((j+l)%2?'berry':'cream',x-.115+l*.073,y+.791,z-.272+j*.067,.073,.003,.067);
     }
     for(const side of [-1,1])for(let s=0;s<4;s++){
-      B(s%2?'clothTwo':'clothOne',x-.115+s*.073,y+.759,z+side*.326,.072,.073,.006);
+      const X=x-.115+s*.073;
+      for(let j=0;j<3;j++)R((s+j)%2?'berry':'cream',X,y+.759-j*.067,z+side*(.326+.007*j),.073,.068,.006,.002,-side*.095);
+      B('cream',X,y+.584,z+side*.342,.074,.019,.008);
     }
     for(let j=0;j<3;j++){
       const X=x-.88+j*.77,Z=z+(j%2?.15:-.16);
@@ -111,7 +129,25 @@ export function festivalFurniture(T,root,k,localY,wall,pad){
       glass(X,y+.794,Z,j,j===0);
     }
     k.profile('vinyl',x+.93,y+.789,z+.05,[[0,0],[.126,0],[.142,.018],[.134,.027],[.084,.009],[0,.009]],{segments:24});
-    for(let n=0;n<7;n++)R(n%3?'edge':'linen',x+.929+.061*Math.cos(n*1.87),y+.82,z+.05+.067*Math.sin(n*1.87),.06,.026,.020,.008,0,n*.55,0);
+    for(let j=0;j<2;j++){
+      const path=[[-.05,-.068],[.081,.013],[.076,.074],[0,.095],[-.089,.061],[-.084,.002],[.042,-.067],[.098,-.042],[.054,.031],[-.051,.075]];
+      k.tube(j?'crust':'edge',path.map(([a,b],n)=>[x+.927+(j?-a:a),y+.836+j*.041+.009*Math.sin(n*3.4),z+.033+b]),.019,33,8);
+    }
+    const X=x+.246,Z=z-.012;
+    k.profile('pine',X,y+.789,Z,[[0,0],[.061,0],[.079,.104],[.042,.149],[.041,.212],[.027,.212],[.026,.155]]);
+    for(let j=0;j<9;j++){
+      const a=j*2.4,r=.065+.03*Math.sin(j),h=y+1.123+.049*Math.cos(4*j);
+      const u=X+r*Math.cos(a),v=Z+r*Math.sin(a);
+      rod('leaf',[X,y+.95,Z],[u,h,v],.003);
+      for(let l=0;l<6;l++)k.oval(j%3?'cream':'petals',u+.022*Math.cos(l*1.047),h,v+.022*Math.sin(l*1.047),.017,.013,.018);
+      k.oval('ochre',u,h+.009,v,.014,.013,.014);
+    }
+    R('brass',x-.52,y+.803,z-.11,.168,.026,.168,.011);
+    k.cyl('cream',x-.52,y+.864,z-.11,.048,.109);
+    k.oval('led',x-.52,y+.938,z-.11,.012,.027,.012);
+    for(const dx of [-.067,.067])for(const dz of [-.067,.067])B('brass',x-.52+dx,y+.911,z-.11+dz,.009,.196,.009);
+    R('brass',x-.52,y+1.012,z-.11,.171,.025,.173,.01);
+    k.profile('brass',x-.52,y+1.024,z-.11,[[.089,0],[.044,.052],[.023,.053],[.023,.069],[0,.069]]);
     wall(x,z,2.46,.64);
   }
   const x=4.55,z=2.52,y=localY(x,z);
@@ -147,8 +183,13 @@ export function festivalBar(T,root,k,m,wall,localY,glass){
     for(let i=0;i<7;i++)R(i%2?'plankAlt':'plank',x-.68+i*.222,y+.49,Z,.199,.728,.044,.012);
     for(const Y of [y+.13,y+.858])R('endgrain',x,Y,Z,1.61,.071,.061,.012);
   }
+  for(const z0 of [z-.85,z+.85]){
+    R('brass',x+.929,y+.171,z0,.226,.041,.045,.009);
+    R('brass',x+.955,y+.395,z0,.046,.633,.041,.008);
+  }
+  k.tube('brass',[[x+.89,y+.19,z-.994],[x+1.066,y+.19,z-.913],[x+1.066,y+.19,z+.913],[x+.89,y+.19,z+.994]],.023,18,8);
   const brand=pattern(T,768,256,(c,w,h)=>{
-    c.fillStyle='#813f32';c.fillRect(0,0,w,h);c.lineWidth=5;c.strokeStyle='#f3cd92';c.strokeRect(16,16,w-32,h-32);
+    c.fillStyle='#173f36';c.fillRect(0,0,w,h);c.lineWidth=5;c.strokeStyle='#f3cd92';c.strokeRect(16,16,w-32,h-32);
     c.textAlign='center';type(c,'THEKE',384,107,'bold 83px Georgia','#fff0c5');
     type(c,'BIER VOR BYTE',384,181,'bold 46px monospace','#f3c584');
   });
@@ -168,13 +209,18 @@ export function festivalBar(T,root,k,m,wall,localY,glass){
   R('drip',x+.228,y+1.061,z-.525,.278,.007,.593,.006);
   for(let n=0;n<17;n++)B('brushed',x+.227,y+1.066,z-.799+n*.034,.258,.004,.004);
   for(let i=0;i<7;i++){
-    const Z=z-.04+i*.136,X=x-.315+(i%3)*.104;
+    const Z=z+.041+i*.129+.023*Math.sin(i*42),X=x-.298+(i%3)*.114+.018*Math.sin(i);
+    k.cyl('drip',X,y+1.040,Z,.046,.003);
     const H=.184+(i%3)*.038;
     const points=[[0,0],[.035,0],[.042,.010],[.043,.113],[.034,.143],
       [.018,H-.041],[.018,H],[.020,H+.005],[.013,H+.010],[.011,H-.033]];
     k.profile(i%2?'glassGreen':'glassAmber',X,y+1.039,Z,points,{segments:20});
-    R('linen',X+.042,y+1.114,Z,.006,.061,.059,.004);
-    B(i%2?'paintBlue':'berry',X+.047,y+1.119,Z,.004,.024,.042);
+    k.cyl('cream',X,y+1.119,Z,.0436,.063);
+    for(const h of [1.095,1.143])k.cyl('brass',X,y+h,Z,.044,.004);
+    k.cyl(i%2?'pine':'berry',X,y+1.119,Z,.0447,.032);
+    k.cyl('brass',X,y+1.119,Z+.045,.014,.002,PI/2);
+    R('brass',X+.045,y+1.119,Z,.002,.023,.023,.001,Math.PI/4);
+    k.cyl('ochre',X,y+1.028+H,Z,.0198,.021);
     k.cyl(i%2?'gold':'brushed',X,y+1.052+H,Z,.022,.020);
   }
   for(const [i,Z] of [z+.14,z+.416,z+.765].entries())glass(x+.582,y+1.041,Z,i,i!==2);
