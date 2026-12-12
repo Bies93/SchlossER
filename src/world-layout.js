@@ -1,5 +1,7 @@
 import {HALL,WINGS} from './palace-openings.js';
 import {labLower} from './lab-layout.js';
+import {isWcInterior} from './park-wc-layout.js';
+import {collisionWorld} from './collision.js';
 import {FRIEDRICH} from './palace-detail.js';
 import {CHAPTER_BENCH} from './chapter-layout.js';
 
@@ -101,6 +103,12 @@ export function distanceToPerimeter(x,z) {
     min=Math.min(min,Math.hypot(x-ax-t*dx,z-az-t*dz));
   }
   return min;
+}
+
+export function createGroundWorld(chapterBelow=()=>false){
+  // Unqualified colliders belong to the surface. The cellar rooms and the
+  // club supply their own height predicates even where their plans overlap.
+  return collisionWorld(BOUNDS,PLAYER.radius,insidePerimeter,p=>!labLower(p.y)&&!isWcInterior(p)&&!chapterBelow(p));
 }
 
 export function addFixedColliders(world) {

@@ -10,7 +10,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {collisionWorld} from './collision.js';
 import {createPlayer, bindPlayerInput} from './player.js';
-import {addFixedColliders, BOUNDS, PLAYER, SPAWN, insidePerimeter} from './world-layout.js';
+import {addFixedColliders, createGroundWorld, BOUNDS, PLAYER, SPAWN, insidePerimeter} from './world-layout.js';
 import {addPerimeter} from './perimeter.js';
 import {addBackdrop} from './backdrop.js';
 import {DEFAULT_LIGHT,makeLighting} from './lighting.js';
@@ -36,7 +36,7 @@ import {bindTouchEquipment} from './touch-equipment.js';
 import {ghoulRound} from './ghoul-round.js';
 import {SURVIVAL_KIT} from './ghoul-survival.js';
 import {makeAudio} from './audio.js';
-import {addParkStair,wcHeightAt,wcCeilingAt,wcCameraMode,isWcInterior,WC_LAYER} from './park-stair.js';
+import {addParkStair,wcHeightAt,wcCeilingAt,wcCameraMode,WC_LAYER} from './park-stair.js';
 import {LAB_LAYER,LAB_CUT,labFloorAt,labCeilingAt,clubMix} from './lab-layout.js';
 import {labCameraMode} from './lab-wing.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
@@ -179,7 +179,7 @@ async function start(){
  const fundsache=fountainQuest(),fountain=makeFountain(T,s,sculptures,fundsache,humans);
  // Exterior gate posts and tree trunks never extend into the new rooms.
  let chapter,upper;
- const world=collisionWorld(BOUNDS,PLAYER.radius,insidePerimeter,p=>!isWcInterior(p)&&!clubMix(p)&&!chapter?.isBelow(p));
+ const world=createGroundWorld(p=>chapter?.isBelow(p));
  const upperWorld=collisionWorld(BOUNDS,PLAYER.radius,insidePerimeter);
  const atticWorld=collisionWorld(BOUNDS,PLAYER.radius,insidePerimeter);
  const bergWorld=collisionWorld(BOUNDS,PLAYER.radius,bergPlan);

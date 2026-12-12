@@ -5,13 +5,15 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {installHumans,namedHumans} from '../src/human-character.js';
 import {addPalaceLab} from '../src/palace-lab.js';
-import {LAB,LAB_CELLS,LAB_LAYER,CLUB_FLOOR,labFloorAt,labCeilingAt} from '../src/lab-layout.js';
+import {LAB,LAB_CELLS,LAB_CUT,LAB_LINKS,LAB_LAYER,CLUB_FLOOR,labFloorAt,labCeilingAt} from '../src/lab-layout.js';
 import {BIES_DISPLAY_TEXT} from '../src/lab-bies-display.js';
 import {WARD_CHAIR} from '../src/lab-ward-layout.js';
 import {npcFocus} from '../src/npc-focus.js';
-import {collisionWorld} from '../src/collision.js';
+import {createPlayer} from '../src/player.js';
+import {addSchlossplatz} from '../src/schlossplatz.js';
+import {gardenTurfInput} from '../src/garden.js';
 import {NPC_VOICE_FILES} from '../src/npc-voice-assets.js';
-import {BOUNDS,PLAYER} from '../src/world-layout.js';
+import {createGroundWorld,addFixedColliders,PLAYER} from '../src/world-layout.js';
 
 // Exercise the real room, atlas and rig construction without a GPU.
 const text=[];
@@ -31,11 +33,38 @@ const {scene:humans}=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   .parseAsync(glb.buffer.slice(glb.byteOffset,glb.byteOffset+glb.byteLength),'');
 installHumans(T,humans);
 const scene=new T.Scene(),parent=new T.Group();scene.add(parent);
-const world=collisionWorld(BOUNDS,PLAYER.radius);
+const world=createGroundWorld();
+addFixedColliders(world);
+addSchlossplatz(T,scene,world);
+for(const {x,z,collision} of gardenTurfInput(T).roots)world.circle(x,z,collision);
 const lab=addPalaceLab(T,parent,world,{oak:new T.MeshStandardMaterial()});
 const renderer={getViewport:v=>v.set(0,0,40,40),getScissor:v=>v.set(0,0,40,40),getScissorTest:()=>false,
   shadowMap:{needsUpdate:false},setViewport:noop,setScissor:noop,setScissorTest:noop,compileAsync:async()=>{},render:noop};
 await lab.prepare(renderer,scene);
+// The lime and the bench above the Sudwerk entrance share its X/Z coordinates.
+const [,,,edge,left,right]=LAB_LINKS.find(([a,b])=>a==='maltLock'&&b==='brewery');
+const middle=(left+right)/2;
+const walker=createPlayer(T,new T.PerspectiveCamera(),world,(x,z,y)=>labFloorAt(x,z,y)??0,undefined,labCeilingAt);
+for(const x of [middle,left+PLAYER.radius+.05,right-PLAYER.radius-.05]){
+  for(const dir of [1,-1]){
+    walker.relocate({x,y:LAB.floor,z:edge-dir*2.52,yaw:dir===1?Math.PI:0,pitch:0});
+    const keys=new Set(['KeyW']);
+    for(let i=0;i<=114;i++)walker.tick(i*1000/60,keys,{x:0,y:0});
+    const end=walker.body.position;
+    assert.ok((end.z-edge)*dir>2.42&&Math.abs(end.x-x)<.001&&end.y===LAB.floor,
+      'Sudwerk crossing blocked at '+end.toArray()+' from x='+x+' direction='+dir);
+  }
+}
+for(const [x,z] of [[-22.3,21.8],[-22.58,23.74]]){
+  assert(world.blocked(x,z,0)&&!world.blocked(x,z,LAB.floor));
+}
+assert(world.blocked(left-.08,edge,LAB.floor)&&world.blocked(right+.08,edge,LAB.floor));
+assert(world.blocked(-21.72,27.39,LAB.floor));
+for(const x of [LAB_CUT.left+.5,LAB_CUT.right-.5]){
+  const y=labFloorAt(x,(LAB_CUT.back+LAB_CUT.front)/2,LAB.floor);
+  assert(world.blocked(x,LAB_CUT.back,y)&&world.blocked(x,LAB_CUT.front,y));
+}
+console.log('Sudwerk 05 in beiden Richtungen auf drei Spuren, Schlossplatz und Treppenwände geprüft.');
 const board=scene.getObjectByName(BIES_DISPLAY_TEXT.headline);
 assert.ok(board?.layers.isEnabled(LAB_LAYER)&&board.material.map.image.width>=1024);
 for(const heading of ['Maximaler Leistung','vs. Durchschnitt','TOBIAS BIES','DURCHSCHNITT','RABENPROTOKOLL'])

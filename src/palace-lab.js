@@ -142,7 +142,8 @@ export function addPalaceLab(T,root,world,M,moosfunk){
       sb('wood',x-.026,x+.026,.32,2.59,z-.013,z+.162);
       sb('wood',x,x+.54,2.17,2.207,z-.018,z+.163);
     }
-    world.box(left,z,right+.02,z+.15);
+    // The shaft walls continue below the floor of the reading room.
+    world.box(left,z,right+.02,z+.15,p=>p.y>=floor-.13);
   }
   sb('darkWood',right-.032,right+.22,-.44,2.79,back-.15,front+.15);
   world.box(right-.032,back-.15,right+.22,front+.15,above);
