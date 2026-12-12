@@ -347,10 +347,11 @@ async function start(){
    if(conversation?.pending()?.id===npc.id)conversation.close('interrupt');
    if(audio.npcTalking(npc.id)){audio.stopNpc(npc.id);hideCaption();}
    names.clear();refresh();
- });
+ },garden.wildlife);
+ garden.wildlife.bind(text=>showQuest(text,'Jagd im Ostgarten'),audio.wildlifeCue);
  const viewmodel=makeViewmodel(T,s,c,player,world,floorHeight,canvas,controls,refresh,
    undefined,targets,
-   kind=>{const p=player.body.position;audio.shot(kind,activeLayers().layer!==0?'cellar':hallFloor(p.x,p.z)!==null?'hall':'outdoor');},
+   kind=>{const p=player.body.position;if(activeLayers().layer===0)garden.wildlife.startle(p,26);audio.shot(kind,activeLayers().layer!==0?'cellar':hallFloor(p.x,p.z)!==null?'hall':'outdoor');},
    audio.shotContact,audio.weaponAction,geometryQuery,activeLayers,{root:$('combat-hud'),weapon:$('ammo-weapon'),
      rounds:$('ammo-rounds'),reserve:$('ammo-reserve'),status:$('ammo-status')});
  viewmodel.setQuality(quality);
@@ -368,7 +369,9 @@ async function start(){
  const caption=$('moosfunk-caption');
  const questNotice=$('quest-notice'),questResult=$('quest-result'),chokeAt=new T.Vector3(),chokeFrom=new T.Vector3();
  let questTimer=0,zwanniEnding=null;
- function showQuest(text){
+ const questHeading=questNotice.querySelector('strong'),defaultQuestHeading=questHeading.textContent;
+ function showQuest(text,title=defaultQuestHeading){
+   questHeading.textContent=title;
    clearTimeout(questTimer);questResult.textContent=text;questNotice.hidden=false;
    questTimer=setTimeout(()=>{questNotice.hidden=true;},5400);
  }
@@ -748,6 +751,7 @@ async function start(){
      audio.festival(layer===0?player.body.position:null,garden.festival.playing);
      if(puddle.update(dt,player.body.position,layer===0,c,audio.bergPhase()))dirty=true;
      if(weather.update(dt,player.body.position,c.getWorldDirection(interactionLook),layer===0))dirty=true;
+     if(garden.wildlife.update(dt,player.body.position,layer===0))dirty=true;
      if(ravens.update(dt,player.body.position,layer===0))dirty=true;
      if(meditation.update(dt,player.body.position,layer===0))dirty=true;
      if(marcel.update(dt,player.body.position,layer===0))dirty=true;

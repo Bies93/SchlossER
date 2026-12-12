@@ -1,3 +1,4 @@
+import {pondDepth} from './east-plan.js';
 // A single distance-like path mask drives the material, verge and planting.
 // Ground under paths stays coplanar: no layered strips to fight at junctions.
 export function pathNetwork(T){
@@ -106,7 +107,7 @@ export function pathNetwork(T){
     tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;tex.needsUpdate=true;
     return tex;
   }
-  return {add,sample,edge:(x,z)=>sample(x,z).edge,texture,rect};
+  return {paths,add,sample,edge:(x,z)=>sample(x,z).edge,texture,rect};
 }
 
 // The triangle evaluator is shared by mesh generation, planting and walking.
@@ -115,7 +116,7 @@ export function gardenTerrain(T,outline,material,tile=1.78,holes=[]){
   const step=3,size=48,tiles=new Map();
   const micro=(x,z)=>{
     const far=T.MathUtils.smoothstep(-z,20,72);
-    return .008+far*(.019*Math.sin(x*.224+z*.093)*Math.sin(z*.175)+.021*Math.sin(z*.112+x*.139));
+    return .008-pondDepth(x,z)+far*(.019*Math.sin(x*.224+z*.093)*Math.sin(z*.175)+.021*Math.sin(z*.112+x*.139));
   };
   function height(x,z){
     const a=Math.floor(x/step)*step,b=Math.floor(z/step)*step,u=(x-a)/step,v=(z-b)/step;

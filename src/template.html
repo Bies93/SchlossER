@@ -294,6 +294,7 @@ body:has(#ghoul-hud:not([hidden])) #ghoul-notice{top:max(74px,calc(env(safe-area
   display:grid;gap:3px;max-width:min(330px,calc(100% - 28px));padding:10px 14px;border:1px solid #786a4e;border-left:3px solid #ddaf72;
   background:#171b15ef;border-radius:4px;color:#f3e6cb;box-shadow:0 7px 19px #0005;pointer-events:none}
 #quest-notice strong{font-size:.70rem;text-transform:uppercase;letter-spacing:.14em;color:#e5b77a}
+body:has(#ghoul-hud:not([hidden])) #quest-notice{top:calc(max(13px,env(safe-area-inset-top)) + 77px)}
 body:not([data-state=playing]) #quest-notice{display:none}
 #moosfunk-caption{position:absolute;z-index:2;left:50%;bottom:calc(clamp(128px,21%,187px) + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:min(580px,calc(100% - 30px));width:max-content;padding:10px 15px;border:1px solid #8e8367;border-radius:6px;background:#151b19f5;color:var(--ink);font-size:.92rem;line-height:1.42;text-align:center;pointer-events:none}
 #npc-name{position:absolute;z-index:2;left:50%;bottom:calc(clamp(24px,5.4%,59px) + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:calc(100% - 28px);width:max-content;padding:7px 14px;background:#151b19ed;border:1px solid #82765b;border-radius:6px;color:#e9dfc7;font-size:.89rem;line-height:1.35;font-weight:650;letter-spacing:.015em;text-align:center;pointer-events:none}

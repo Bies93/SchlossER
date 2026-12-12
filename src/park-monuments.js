@@ -1,3 +1,5 @@
+import {rippledWater,runningWater} from './east-water.js';
+import {storyCard} from './berg-props.js';
 import {architectureKit} from './architecture-kit.js';
 import {ageMasonry} from './surface-detail.js';
 import {SCHREBER,DELPHIN} from './park-plan.js';
@@ -54,6 +56,11 @@ export function addParkMonuments(T,root,world,height,finish){
       box('dressed',p,s===1?1.12:-1.23,s===1?1.23:-1.12,.58,1.93,-1.21,-.19);
     }
     box('darker',p,-1.23,1.23,.48,2.041,-1.27,-1.10);
+    const [x,,z]=p(0,.366,-.36);
+    rippledWater(T,water,[x,z]);
+    runningWater(T,g,Array.from({length:12},(_,i)=>{
+      const t=i/11;return p(0,.91+.08*t-.626*t*t,-.98+.62*t);
+    }));
     box('water',p,-1.00,1.00,.36,.366,-1.089,.084);
     ball(kit,'iron',p,0,.91,-1.085,.096,.096,.038);
     box('iron',p,-.027,.027,.89,.931,-1.08,-.985);
@@ -84,7 +91,7 @@ export function addParkMonuments(T,root,world,height,finish){
 
   // Distant sculptural cues from the local stone monument, not a scan:
   // one joined silhouette, raised forelegs, a hanging mane and draped rider.
-  show('Reiterdenkmal Christian Ernst · Sandsteinsilhouette',kit=>{
+  show('Reiterdenkmal Christian Ernst · Sandsteinsilhouette',(kit,g)=>{
     const p=frame(...REITER,Math.PI*.56),{box}=kit;
     for(const [x,z,base,top] of [[1.82,1.28,-.13,.17],[1.74,1.19,.17,.30],
       [1.64,1.12,.30,.47],[1.52,1.01,.47,.60],[1.37,.90,.60,1.95],
@@ -92,6 +99,10 @@ export function addParkMonuments(T,root,world,height,finish){
       box(top<.6?'darker':'dressed',p,-x,x,base,top,-z,z);
     }
     for(const s of [-1,1]){
+      const [x,y,z]=p(0,1.26,s*.939);
+      const plaque=storyCard(T,g,{title:'CHRISTIAN ERNST',sub:'MARKGRAF VON BRANDENBURG-BAYREUTH',
+        x,y,z,yaw:-Math.PI*.56+(s<0?Math.PI:0),width:1.75,height:.59,paper:'#3c4a3e',ink:'#ead4a1',small:true});
+      Object.assign(plaque.material,{polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
       box('darker',p,-1.05,1.05,.83,1.69,s*.906-.021,s*.906+.019);
       box('dressed',p,-1.01,1.01,.88,1.65,s*.906-.026,s*.906+.027);
     }
@@ -206,7 +217,7 @@ export function addParkMonuments(T,root,world,height,finish){
       }
     }
     const disk=new T.CircleGeometry(1,72);disk.rotateX(-Math.PI*.5);disk.scale(rx*.929,1,rz*.929);
-    const pool=new T.Mesh(disk,water);pool.position.set(...p(0,.288,0));pool.receiveShadow=true;pool.userData.noSceneQuery=true;g.add(pool);
+    const pool=new T.Mesh(disk,rippledWater(T,water.clone(),[DELPHIN[0]+1.323,DELPHIN[1]-.087]));pool.position.set(...p(0,.288,0));pool.receiveShadow=true;pool.userData.noSceneQuery=true;g.add(pool);
     const stoneChip=new T.IcosahedronGeometry(1,1);
     for(let i=0;i<12;i++){
       const a=i*2.399,rad=.28+.41*(i/11);
@@ -257,12 +268,9 @@ export function addParkMonuments(T,root,world,height,finish){
     for(let i=0;i<8;i++){
       const a=i*2.399,gain=i%3;ball(kit,'sculpture',p,.057+Math.cos(a)*.112,1.636+gain*.026,Math.sin(a)*.124,.046,.052,.043);
     }
-    // Faint water ribbon, seen without a dedicated light or reflection pass.
-    const jet=new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({length:14},(_,i)=>{
-      const t=i/13;return new T.Vector3(...p(.373+.95*t,1.793+.48*t-1.984*t*t,.053-.14*t));
-    })),24,.014,6,false);
-    const flow=new T.Mesh(jet,new T.MeshStandardMaterial({color:0xa9c2b4,roughness:.21,transparent:true,opacity:.6,depthWrite:false}));
-    flow.userData.noSceneQuery=true;g.add(flow);
+    runningWater(T,g,Array.from({length:14},(_,i)=>{
+      const t=i/13;return p(.373+.95*t,1.793+.48*t-1.984*t*t,.053-.14*t);
+    }));
     const stones=Array.from({length:40},(_,i)=>{
       const [x,,z]=p(rx*1.018*Math.cos(i*Math.PI/20),0,rz*1.018*Math.sin(i*Math.PI/20));
       return [x,z];

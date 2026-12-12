@@ -394,6 +394,12 @@ export function gardenMaterials(T,mask,ext) {
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.09,.062,.036),
         smoothstep(.49,.932,scatter)*shoulder*.56);
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.092,.063,.042)*(.81+scatter*.41),bed*.92);
+      float grove=smoothstep(82.,137.,-erlWorld.z);
+      float litter=grove*(1.-verge)*(1.-bed)*smoothstep(.24,.81,damp*.84+.34*rake+.21*scatter);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.113,.066,.029)*(.51+.57*grit+.64*looseStone),litter*.82);
+      diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.84,.92,.72),vec3(1.16,1.04,.87),macro),grove*(1.-verge));
+      float mud=grove*(1.-smoothstep(-.044,.025,erlWorld.y))*(1.-smoothstep(16.,21.,length(erlWorld.xz-vec2(56.,-201.))));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.071,.061,.033)*(.65+.57*scatter+.38*grit),mud);
       float lawnRadius=length(vec2(max(0.,abs(erlWorld.x)-4.75),erlWorld.z+47.));
       float toe=1.-smoothstep(9.78,10.43,lawnRadius);
       diffuseColor.rgb*=1.-.55*toe;

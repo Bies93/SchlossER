@@ -12,19 +12,26 @@ export function plantBatches(T,scene){
     group.capacity+=o.count;group.sources.push(o);
   });
   const groups=[];
-  for(const g of sets.values()){
-    if(g.sources.length<2)continue;
-    const first=g.sources[0];
-    const mesh=new T.InstancedMesh(first.geometry,first.material,g.capacity);
+  function batch(g,first,geometry){
+    const mesh=new T.InstancedMesh(geometry,first.material,g.capacity);
     mesh.name=first.name;mesh.frustumCulled=false;mesh.visible=false;
     mesh.receiveShadow=first.receiveShadow;mesh.userData.noSceneQuery=true;
     mesh.setColorAt(0,new T.Color());
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.instanceColor.setUsage(T.DynamicDrawUsage);
     root.add(mesh);g.mesh=mesh;groups.push(g);
+  }
+  for(const g of sets.values()){
+    const first=g.sources[0];
+    if(g.sources.length<2&&!first.userData.farPlant)continue;
+    batch(g,first,first.geometry);
+    if(first.userData.farPlant){
+      g.far={capacity:g.capacity,list:[],last:[]};
+      batch(g.far,first,first.userData.farPlant);
+    }
     if(!first.geometry.boundingBox)first.geometry.computeBoundingBox();
     // Consecutive flowers grow together along the path. Trees are further
     // apart and their individual distance fade already exists in the shader.
-    const stride=first.name.startsWith('Sommerbeet')?6:1;
+    const stride=first.userData.cluster??(first.name.startsWith('Sommerbeet')?6:1);
     for(const o of g.sources){
       const parts=[];
       for(let start=0;start<o.count;start+=stride){
@@ -50,7 +57,9 @@ export function plantBatches(T,scene){
     for(const part of parts){
       const p=part.root;
       if(p&&end&&(p.x-eye.x)**2+(p.z-eye.z)**2>(end+.05)**2)continue;
-      if(parts.length===1||!blocked(part.bounds))g.list.push(part);
+      if(parts.length>1&&blocked(part.bounds))continue;
+      const target=g.far&&part.bounds.distanceToPoint(eye)>7.8?g.far:g;
+      target.list.push(part);
     }
     return true;
   }

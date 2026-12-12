@@ -1,3 +1,4 @@
+import {eastPaths} from './east-plan.js';
 import {GATES,GARDEN_GATES} from './world-layout.js';
 
 // Photo-aligned in the game's compressed coordinates (+X south, -Z east).
@@ -70,6 +71,7 @@ export function layParkPaths(network){
   add([[-54.4,-160.7],[-62.92,-161.95]],2.12);
   add([[-56.0,-185.1],[-43.0,-187],[-34.36,-181.94],[-23.14,-179.3],[-15,-181]],2.35);
   add([[3.48,-188.64],[15.8,-185.5],[27.48,-189.2],[41.55,-187]],2.34);
+  eastPaths(add);
   return {axis,ring,edges,approaches};
 }
 

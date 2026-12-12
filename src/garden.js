@@ -1,3 +1,6 @@
+import {eastFooting,eastReserve} from './east-plan.js';
+import {addEastGarden} from './east-garden.js';
+import {parkWildlife} from './park-wildlife.js';
 import {BENCH_SITES, LAMP_SITES, PARK_FLOOR, PERIMETER, distanceToPerimeter, insidePerimeter} from './world-layout.js';
 import {palmSites,summerPalms} from './garden-facades.js';
 import {addOrangery} from './orangery.js';
@@ -51,7 +54,7 @@ export function gardenPlan(T){
     Math.hypot(Math.max(0,Math.abs(x)-4.75),z+47)>10.40);
   function tree(x,z,h,species,hero,mapped=false,infill=false,tone){
     if(nearPalm(x,z,3.8)||!orangeryTreeClear(x,z,h)||noBergProps(x,z,1.1)||festivalClear(x,z,3.7)||greyLaneClear(x,z,1.5))return;
-    if(z>-18||(!mapped&&x<-21&&z>-88)||parkFacadeClearance(x,z,2)||monumentClear(x,z,1.3))return;
+    if(eastReserve(x,z,1.35)||z>-18||(!mapped&&x<-21&&z>-88)||parkFacadeClearance(x,z,2)||monumentClear(x,z,1.3))return;
     if(!insidePerimeter(x,z)||distanceToPerimeter(x,z)<(infill?1.78:3.50)||network.edge(x,z)<1.23||beds.atBed(x,z,.25))return;
     if(!mapped&&Math.abs(x)<23&&z>-78)return;
     if(BENCH_SITES.some(([a,b])=>Math.hypot(x-a,z-b)<1.7)||LAMP_SITES.some(o=>Math.hypot(x-o.x,z-o.z)<1.25)||
@@ -120,7 +123,7 @@ export function gardenPlan(T){
     [64,-190,7,5],[11,-124,3.8,4],[56,-58,3.6,3]]){
     for(let j=0;j<n;j++){
       const a=j*2.399,norm=spread*Math.sqrt((j+.4)/n),X=x+Math.cos(a)*norm,Z=z+Math.sin(a)*norm;
-      if(festivalClear(X,Z,.92)||greyLaneClear(X,Z,1.15)||network.edge(X,Z)<1.58||!insidePerimeter(X,Z)||distanceToPerimeter(X,Z)<1.65
+      if(eastReserve(X,Z,.54)||festivalClear(X,Z,.92)||greyLaneClear(X,Z,1.15)||network.edge(X,Z)<1.58||!insidePerimeter(X,Z)||distanceToPerimeter(X,Z)<1.65
         ||parkFacadeClearance(X,Z,1.4)||monumentClear(X,Z,.8))continue;
       shrubs.push([X,Z,range(.71,1.23)]);
     }
@@ -131,13 +134,25 @@ export function gardenPlan(T){
     for(let i=0;i<n;i++){
       if(rand()>.75)continue;
       const t=(i+.5+range(-.32,.35))/n,off=range(.75,3.5),X=x+dx*t-dz/len*off,Z=z+dz*t+dx/len*off;
-      if(!insidePerimeter(X,Z)||network.edge(X,Z)<.8||parkFacadeClearance(X,Z,1.5))continue;
+      if(eastReserve(X,Z,1)||!insidePerimeter(X,Z)||network.edge(X,Z)<.8||parkFacadeClearance(X,Z,1.5))continue;
       shrubs.push([X,Z,range(.78,1.66)]);
+    }
+  }
+  // Back the pond, outer walks and groves with uneven groups of shrubs.
+  // Leave return paths and gates open.
+  for(const [x,z,r,n] of [[70.6,-197,2,9],[69.5,-213,3,7],[59,-220.6,2.52,6],[54,-177,5,11],
+    [-70,-204,5,12],[-59,-234,4,10],[-38,-249,4,11],[-1,-249,4,10],[28,-251,5,9],
+    [-21,-198,4,7],[-46,-117,4,7],[24,-149,5,8],[6,-169,4,8],[52,-150,6,8]]){
+    for(let i=0;i<n;i++){
+      const u=x+r*Math.cos(2.4*i)*Math.sqrt(i/n),v=z+r*Math.sin(2.4*i)*Math.sqrt(i/n);
+      if(!insidePerimeter(u,v)||distanceToPerimeter(u,v)<1||network.edge(u,v)<1.02||monumentClear(u,v,1.6)||
+         eastReserve(u,v,1.56)||shrubs.some(([a,b])=>(a-u)**2+(b-v)**2<1.01))continue;
+      shrubs.push([u,v,range(1.28,2.44)]);
     }
   }
   const coverage=(x,z)=>{
     const puddle=((x-BERG_POOL.x)/(BERG_POOL.rx+.24))**2+((z-BERG_POOL.z)/(BERG_POOL.rz+.24))**2;
-    if(onDeck(x,z)||nearPalm(x,z,.56))return 0;
+    if(eastReserve(x,z)||onDeck(x,z)||nearPalm(x,z,.56))return 0;
     if(puddle<1||Math.hypot(x-WEATHER_ZERO.x,z-WEATHER_ZERO.z)<.76)return 0;
     if(z>-17.35||!insidePerimeter(x,z)||parkFacadeClearance(x,z,.5)||
        x< -47.9&&x<orangeFront(z)+.39)return 0;
@@ -180,16 +195,18 @@ export function addGarden(T, scene, world, finish, turfBits) {
   const plants=plantGarden(T,group,world,[...sites,...PLAZA_TREES],coverage,(x,z)=>z>10?-.046:terrain.height(x,z),shrubs,turfBits);
   const flowers=addBeds(T,group,terrain.height,beds);
   const verge=addPathVerge(T,group,network,terrain.height,(x,z)=>!noBergProps(x,z,.34)&&!festivalClear(x,z,.24)&&!beds.atBed(x,z,.14)&&
-    !chapterContains(CHAPTER_CUT,x,z,.35)&&!monumentClear(x,z,.20)&&!parkFacadeClearance(x,z,.15));
+    !eastReserve(x,z,.1)&&!chapterContains(CHAPTER_CUT,x,z,.35)&&!monumentClear(x,z,.20)&&!parkFacadeClearance(x,z,.15));
   const bench=addBenches(T,group,world,terrain.height);
   const orangery=addOrangery(T,group,world,finish);
   const universityLight=addParkArchitecture(T,group,world,finish);
   summerPalms(T,group,world,terrain.height);
   addParkMonuments(T,group,world,terrain.height,finish);
   const festival=addParkFestival(T,scene,world,terrain.height),deck=festivalDeck(terrain.height);
+  const east=addEastGarden(T,group,world,terrain.height,network,sites);
+  const wildlife=parkWildlife(T,group,world,terrain.height,eastReserve);
   return {
-    floors,bench,benchCover,orangery,festival,universityLight, heightAt:(x,z)=>onDeck(x,z)?deck:z<=-17&&insidePerimeter(x,z)?terrain.height(x,z):null,
-    surfaceAt:(x,z)=>onDeck(x,z)?'hall':z<=-17&&insidePerimeter(x,z)?(network.edge(x,z)<.17?'gravel':'lawn'):approaches.surfaceAt(x,z),
-    update:(position,time,quality)=>{plants(position,time,quality);flowers(position,quality);verge(position)}
+    east,wildlife,floors,bench,benchCover,orangery,festival,universityLight, heightAt:(x,z)=>onDeck(x,z)?deck:z<=-17&&insidePerimeter(x,z)?terrain.height(x,z):null,
+    surfaceAt:(x,z)=>onDeck(x,z)?'hall':z<=-17&&insidePerimeter(x,z)?eastFooting(x,z)??(network.edge(x,z)<.17?'gravel':'lawn'):approaches.surfaceAt(x,z),
+    update:(position,time,quality)=>{plants(position,time,quality);flowers(position,quality);verge(position);east.update(position,time)}
   };
 }

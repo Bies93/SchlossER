@@ -563,12 +563,36 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
     }
     speakLocal(at,text,.73,.90,.57);
   }
+  function wildlifeCue(kind,at){
+    if(!live())return;
+    const a=listener(),dx=at.x-a.x,dz=at.z-a.z,d=Math.hypot(dx,dz);
+    if(d>20)return;
+    const pan=Math.max(-.91,Math.min(.91,(dx*a.rightX+dz*a.rightZ)/Math.max(1,d)));
+    const t=ctx.currentTime+.006,v=1/(1+(d/5)**2);
+    if(kind==='hoof'){
+      grit(sfx,t,.085,.062*v,130,670,{pan,rate:.76+random()*.23});
+      grit(sfx,t+.01,.095,.023*v,1100,3900,{pan,rate:.8+random()*.3});
+    }else{
+      for(let j=0;j<3;j++)grit(sfx,t+j*.094,.24,(kind==='dash'?.084:.052)*v,600,5200,
+        {pan,rate:.68+.43*random(),attack:.034});
+    }
+  }
   function ambience(p){
     updateChoir();
     updateNpc();
     if(radioAt&&Math.hypot(radioAt.x-p.x,radioAt.z-p.z)>4.8)stopRadio();
     if(!live()||ctx.currentTime<bedTime)return;
     bedTime=ctx.currentTime+1.2;
+    if(p.z< -98&&p.y>-.6){
+      const t=ctx.currentTime+.02,pan=random()*1.7-.85;
+      const water=Math.min(Math.hypot(p.x+8.1,p.z+207.25),Math.hypot(p.x-14.7,p.z+119.4));
+      if(water<15)grit(sfx,t,1.3,.049*(1-water/15),1250,5400,{attack:.21,wet:.13,rate:1.04});
+      if(random()<.43){
+        const f=2110+random()*1040;
+        for(let i=0;i<3;i++)tone(sfx,t+.137*i,f*(.93+.09*i),.119,.0055,
+          {end:f*(i===1?1.26:.81),pan,wet:.22,attack:.019});
+      }
+    }
     const d=Math.hypot(p.x*.85,p.z+47);
     if(d<31){
       const t=ctx.currentTime+.026,v=.058*(1-d/31);
@@ -729,7 +753,7 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
   }
   return {play,pause,toggle,shot,shotContact,weaponAction,counterCue,questChoke,
     preloadNpc(...ids){if(ctx)for(const id of ids)if(npcUrls[id])void prepareClip(npcUrls[id]).catch(()=>{});},
-    foot,creature,ambience,club,clubPhase,berg,festival,
+    foot,creature,ambience,wildlifeCue,club,clubPhase,berg,festival,
     bergPhase:()=>bergNode&&bergPlaying?ctx.currentTime-bergStart:null,puddleCue,weatherCue,crownCue,hatch,upperReveal,playChoir,choirStatus,playMoosfunk,playChapel,
     playNpc,npcTalking,stopNpc,raven,festivalDart,greyCue,preloadWeapons:weapons.preload,stopChapel:stopRadio,mode:on=>{combat=on},
     playOrb:at=>playChoir(at,orbUrl),stopOrb(){if(choirRequest?.url===orbUrl||choirVoice?.url===orbUrl)stopChoir();},
