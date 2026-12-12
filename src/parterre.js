@@ -178,6 +178,7 @@ export function addBeds(T,root,height,plan){
       o.position.set(x,height(x,z)+.003,z);o.scale.set(s,h,s);o.rotation.y=yaw;o.updateMatrix();
       mesh.setMatrixAt(i,o.matrix);c.setRGB(tint*(.98+rng()*.09),tint,tint*(.96+rng()*.09));mesh.setColorAt(i,c);
     });
+    mesh.userData.fixedInstances=mesh.userData.plantTile=true;
     mesh.receiveShadow=true;mesh.name='Sommerbeet · '+label+' / '+lod;
     mesh.userData.noSceneQuery=true;mesh.computeBoundingSphere();mesh.visible=false;root.add(mesh);
     return mesh;

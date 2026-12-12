@@ -1,3 +1,7 @@
+import {roomPreload} from './room-preload.js';
+import {frameBudget} from './frame-budget.js';
+import {walkSurface} from './walk-surface.js';
+import {surfaceVisibility} from './surface-visibility.js';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {collisionWorld} from './collision.js';
@@ -96,13 +100,42 @@ async function start(){
  }catch{}
  qualityControl.value=quality;
  const r=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
- r.setPixelRatio(Math.min(devicePixelRatio,GRAPHICS[quality].dpr));
+ const preload=roomPreload(r);
+ const budget=frameBudget(r,$('performance'),$('frame-mode'),refresh,ratio=>r.setPixelRatio(ratio));
+ budget.configure(GRAPHICS[quality].dpr);
+ let lost=false,booted=false,interrupted=false;
+ const resetPanel=$('graphics-reset');
+ r.domElement.addEventListener('webglcontextlost',event=>{
+   event.preventDefault();preload.cancel();lost=true;resetPanel.hidden=false;
+   if(!booted){interrupted=true;return;}
+   if(frame){cancelAnimationFrame(frame);frame=0;}
+   pause(true);
+ });
+ r.domElement.addEventListener('webglcontextrestored',()=>{
+   // A loss during compilation can invalidate partially initialized assets.
+   // Offer an explicit retry instead of looping on automatic page reloads.
+   if(interrupted){
+     resetPanel.querySelector('p').textContent='Der Grafikaufbau wurde unterbrochen. Bitte lade das Spiel erneut.';
+     return;
+   }
+   lost=false;r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;
+   fountain.invalidateMirror?.();
+   budget.reset();resize();resetPanel.hidden=true;refresh();
+ });
  $('canvas').append(r.domElement);
  const s=new T.Scene(), c=new T.PerspectiveCamera(65,1,.08,1250);
  showLoadingStep(1,'Ressourcen werden geladen …');
  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),tl=new T.TextureLoader();
  const need=async (name,read)=>{
-   try{return await read()}catch(cause){const e=new Error('Projektdatei konnte nicht gelesen werden: '+name,{cause});e.asset=name;throw e;}
+   for(let attempt=0;;attempt++){
+     try{return await read();}
+     catch(cause){
+       if(!attempt&&location.protocol.startsWith('http')){
+         await new Promise(resolve=>setTimeout(resolve,350));continue;
+       }
+       const e=new Error('Projektdatei konnte nicht gelesen werden: '+name,{cause});e.asset=name;throw e;
+     }
+   }
  };
  const decode=(name,url)=>need(name,()=>loader.loadAsync(url).then(g=>g.scene));
  const mapsP=Promise.all(Object.entries(payload.maps).map(async([name,layers])=>[name,Object.fromEntries(await Promise.all(Object.entries(layers).map(async([k,src])=>[k,await need(name+'_'+k+'.webp',()=>tl.loadAsync(src))])))]));
@@ -143,16 +176,20 @@ async function start(){
  for(const [x,z] of GARDEN_POTS)for(const side of [-1,1])world.circle(side*x,z,.267);
  const pauli=addPauli(T,s,world);
  const moosfunk=makeMoosfunk();
+ await paintLoadingStep();
  const hall=makeHall(T,model,stonework,world,leaves,poster,seal,moosfunk);
  const perimeter=addPerimeter(T,s,world,finish);
  const wc=addParkStair(T,s,world,moosfunk);
  walkSurfaces.push(...perimeter.floors);
- const garden=addGarden(T,s,world,finish);
+ await paintLoadingStep();
+ const turfBits=typeof __TURF_BITS__==='string'?Uint8Array.from(atob(__TURF_BITS__),ch=>ch.charCodeAt(0)):null;
+ const garden=addGarden(T,s,world,finish,turfBits);
+ await paintLoadingStep();
  chapter=addChapter(T,s,world,garden);
  walkSurfaces.push(...garden.floors);
  const backdrop=addBackdrop(T,s),{ground}=backdrop;
  s.updateMatrixWorld(true);
- const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0),0,3), hits=[];
+ const sampleGround=walkSurface(T,walkSurfaces,ground);
  const floorHeight=(x,z,referenceY=0,allowChapter=true)=>{
    if(bergInside({x,y:referenceY,z}))return BERG_FLOOR;
    const upstairs=upper?.floorAt(x,z,referenceY);
@@ -171,12 +208,9 @@ async function start(){
    if(terrain!==null)return terrain;
    const marketStep=pauli.step(x,z,referenceY);
    if(marketStep!==null)return marketStep;
-   ray.ray.origin.set(x,2,z);
-   ray.intersectObjects(walkSurfaces,false,hits);
-   const y=hits[0]?.point.y ?? ground.position.y;
-   hits.length=0;
-   return y;
+   return sampleGround(x,z);
  };
+ await paintLoadingStep();
  upper=addPalaceUpper(T,s,model,upperWorld,atticWorld,stonework,(x,z)=>floorHeight(x,z));
  const lighting=makeLighting(T,r,s,world,floorHeight);
  lighting.setShadowSize(GRAPHICS[quality].shadow);
@@ -189,6 +223,7 @@ async function start(){
  // Audio owns the URLs it can still request. Do not pin a second copy of the
  // finished GLBs/textures as base64 strings in the standalone version.
  payload=null;
+ await paintLoadingStep();
  const tavern=addBergTavern(T,s,bergWorld),puddle=addBergPuddle(T,s,world,garden.heightAt,tavern);
  const weather=addWeatherZero(T,s,world,garden.heightAt,audio);
  const ravens=addPalaceRavens(T,s,(x,z)=>floorHeight(x,z),audio.raven);
@@ -218,7 +253,7 @@ async function start(){
  const coarse=matchMedia('(pointer: coarse)'),ghoulOption=$('with-ghouls');
  let started=false,ghoulsEnabled=false,firstRound=false,spawnCheck=0,ghoulsWarming=null,ghoulsReady=false;
  let frame=0, dirty=true,lastDoorTime=null,activePortal='';
- function schedule(){if(!frame) frame=requestAnimationFrame(render)}
+ function schedule(){if(!lost&&booted&&!frame)frame=requestAnimationFrame(render)}
  function refresh(){dirty=true;schedule()}
  const ghoulNotice=$('ghoul-notice'),ghoulHud=$('ghoul-hud'),ghoulWave=$('ghoul-wave'),ghoulCount=$('ghoul-count'),ghoulBar=$('ghoul-bar');
  function paintGhoulHud({phase,level=0,standing=0,total=0,timer=0,paused=false}){
@@ -623,11 +658,13 @@ async function start(){
  const southShaft=box(SOUTH_HATCH.x0,-4,SOUTH_HATCH.z0,SOUTH_HATCH.end,1.5,SOUTH_HATCH.z1);
  const atticShaft=box(ATTIC_WELL.left,5.5,ATTIC_WELL.cutNear,ATTIC_WELL.right,ATTIC_FLOOR+.25,ATTIC_WELL.far);
  const frustum=new T.Frustum(),vp=new T.Matrix4();
+ const visibility=surfaceVisibility(T,hall.doors,player.body);
  const sees=opening=>frustum.intersectsBox(opening);
  function updateView(){
    c.updateWorldMatrix(true,false);frustum.setFromProjectionMatrix(vp.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse));
  }
  function draw(){
+   budget.start();
    const p=player.body.position,{mask:possible,layer}=activeLayers();
    let mask=possible;updateView();
    if(layer===0){
@@ -646,29 +683,25 @@ async function start(){
    if(mask&1){
      lighting.update(p);garden.update(p,performance.now(),quality);
    }
-   // One transform update across all passes. At a hatch share depth, not
-   // lights, so the existing lighting and material permutations stay intact.
-   s.traverseVisible(o=>{
-     // A detached layer may return on the next frame. Its leaf matrices
-     // will update then; parents still propagate motion to mixed-layer children.
-     if(!o.children.length&&!o.isBone&&!(o.layers.mask&mask))return;
-     // Invisible room trees were still updating all their local transforms.
-     // Skins retain their bind-matrix update; all other parents precede children.
-     if(o.isSkinnedMesh)o.updateMatrixWorld();
-     else o.updateWorldMatrix(false,false);
-   });
-   if(mask&1)fountain.reflect?.(r,c,quality);
+   visibility.begin(c,frustum,mask,layer,r.shadowMap.needsUpdate);
+   // Mirror builds a separate view from the whole world. Never let the main
+   // camera's temporary exclusions leak into shadows, reflections or gameplay.
+   if((mask&1)&&visibility.poolVisible())fountain.reflect?.(r,c,quality);
    const clear=r.autoClear;
    try{
+     visibility.update(s,c);
      for(const pass of layerPasses)if(mask&(1<<pass)){
        c.layers.set(pass);r.render(s,c);r.autoClear=false;
      }
-   }finally{r.autoClear=clear;c.layers.set(0);}
+   }finally{visibility.restore();r.autoClear=clear;c.layers.set(0);}
    viewmodel.draw(r);
+   budget.paint(performance.now(),layer);
  }
  function render(time){
    frame=0;
+   if(lost)return;
    if(active()){
+     if(budget.skip(time)){schedule();return;}
      if(controls()&&input.tick(time))dirty=true;
      audio.ambience(player.body.position);audio.club(clubMix(player.body.position));
      chapelCue(time,player.body.position);
@@ -716,13 +749,18 @@ async function start(){
      if(!dialogueOpen())names.sample(time);
      doorPrompt();
      if(mask&1){
-       if(fountain.tick(time,c))dirty=true;
+       visibility.begin(c,frustum,mask,layer,false);
+       if(visibility.poolVisible()){if(fountain.tick(time,c))dirty=true;}
+       else fountain.stop?.();
        if(pauli.tick(time,c))dirty=true;
      }
      if(viewmodel.update(time))dirty=true;
      touchEquipment.update();
    }
-   if(dirty){draw();dirty=false}
+   if(dirty){
+     if(active())budget.tick(time);
+     draw();dirty=false;
+   }
    if(active()) schedule();
  }
  function pause(focus=false){
@@ -774,6 +812,8 @@ async function start(){
    paintGhoulHud({phase:ghoulsReady?'idle':'loading'});
  }
  function enterGame(event){
+   if(lost||!booted)return;
+   budget.reset();
    const first=!started, touch=event.pointerType==='touch'||event.pointerType!=='mouse'&&coarse.matches;
    if(!started){
      started=true;ghoulsEnabled=firstRound=ghoulOption.checked;audio.mode(ghoulsEnabled);
@@ -840,7 +880,7 @@ async function start(){
    if(!Object.hasOwn(GRAPHICS,id)||quality===id)return;
    quality=id;
    try{localStorage.setItem('schlosser.graphics',id)}catch{}
-   r.setPixelRatio(Math.min(devicePixelRatio,GRAPHICS[id].dpr));
+   budget.configure(GRAPHICS[id].dpr);
    lighting.setShadowSize(GRAPHICS[id].shadow);
    viewmodel.setQuality(id);
    refresh();
@@ -858,6 +898,7 @@ async function start(){
  const shaderTime=performance.now();
  for(const tex of [poster,seal])if(tex)r.initTexture(tex);
  await hall.prepareLab(r,s);
+ await paintLoadingStep();
  await wc.prepare(r,s);
  await chapter.prepare(r);
  await upper.prepare(r);
@@ -870,7 +911,7 @@ async function start(){
  performance.measure('schlosser: room warmup',{start:shaderTime,end:performance.now()});
  wc.update(0,player.body.position);chapter.update(0,player.body.position);
  const queryTime=performance.now();
- geometryQuery.build();s.matrixWorldAutoUpdate=false;
+ await geometryQuery.build(paintLoadingStep);s.matrixWorldAutoUpdate=false;
  performance.measure('schlosser: spatial index',{start:queryTime,end:performance.now()});
  new ResizeObserver(resize).observe(stage);resize();
  r.shadowMap.needsUpdate=true;
@@ -883,6 +924,8 @@ async function start(){
  // Only the short hand-off stamp; reduced-motion and background tabs skip it.
  if(!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
    await new Promise(resolve=>setTimeout(resolve,225));
+ if(lost||interrupted)return;
+ booted=true;preload.run();budget.ready(performance.now()-bootTime);
  document.body.dataset.state='ready';
  // Refresh the preview after removing the hidden projectile warm-up.
  refresh();

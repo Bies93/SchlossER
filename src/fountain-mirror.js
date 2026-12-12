@@ -77,5 +77,5 @@ export function fountainMirror(T,scene,level,center){
       renderer.setRenderTarget(prior);renderer.setClearColor(oldColor,alpha);renderer.shadowMap.needsUpdate=pending;
     }
   }
-  return {uniforms,reflect};
+  return {uniforms,reflect,invalidate(){previous=undefined;last=-Infinity;}};
 }

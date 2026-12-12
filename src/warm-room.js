@@ -1,7 +1,9 @@
+import {queueRoom} from './room-preload.js';
 // Three's compileAsync traverses every mesh in its input, even those on a
 // different camera layer. Isolate the actual room so unrelated shaders
 // aren't compiled under the wrong light setup. This runs before playback.
 export async function warmRoom(T,r,source,camera,rooms,{target=null,lights=[]}={}){
+  if(!lights.length&&queueRoom(r,T,source,camera,rooms,target))return;
   const staging=new T.Scene(),meshes=[];
   staging.environment=source.environment;
   staging.environmentIntensity=source.environmentIntensity;

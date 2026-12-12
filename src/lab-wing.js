@@ -1,3 +1,4 @@
+import {queueRoom} from './room-preload.js';
 import {architectureKit} from './architecture-kit.js';
 import {labGraphics,dressLab} from './lab-dressing.js';
 import {MALT_ROOMS,MALT_LIGHTS,fitMaltWing} from './lab-malt-wing.js';
@@ -447,6 +448,7 @@ export function makeLabDeck(T,parent,world,materials,buildChamber){
     camera.layers.set(LAB_LAYER);
     camera.position.set(LAB_CUT.right+1.4,LAB.floor+1.67,LAB_CUT.back+.9);
     camera.lookAt(LAB_CUT.right+6,LAB.floor+1.51,LAB_CUT.front+.8);
+    if(queueRoom(renderer,T,scene,camera,[deck,shaft]))return;
     const saved=[deck,shaft].map(node=>({node,parent:node.parent,visible:node.visible}));
     const meshes=[],viewport=renderer.getViewport(new T.Vector4()),scissor=renderer.getScissor(new T.Vector4());
     const scissorTest=renderer.getScissorTest(),needsShadow=renderer.shadowMap.needsUpdate;

@@ -26,7 +26,7 @@ function edgeFrame({a,b}){
 const regionId=(x,z)=>Math.floor(x/100)+':'+Math.floor(z/102);
 
 export function addBackdrop(T,scene){
-  const world=new T.Group();world.name='Fernkulisse · Stadt, Baumgürtel und Horizont';scene.add(world);
+  const world=new T.Group();world.name='Fernkulisse · Stadt, Baumgürtel und Horizont';world.userData.palaceZone='outside';scene.add(world);
   const rng=randomSource(175514),range=(a,b)=>lerp(a,b,rng()),pick=arr=>arr[Math.floor(rng()*arr.length)];
   const colors=values=>values.map(v=>new T.Color(v));
   const walls=colors([0xc2aa90,0xb7aea3,0xc5b5a2,0xc3b9a3,0xa69a82,0x9eaa9c,0xc09f8b,0xb9a48e]);
@@ -282,6 +282,7 @@ export function addBackdrop(T,scene){
   const cluster=(records,bin)=>{
     if(!records.length)return;
     const tops=new T.InstancedMesh(canopy,head,records.length*4),stems=new T.InstancedMesh(trunk,bark,records.length);
+    tops.userData.fixedInstances=stems.userData.fixedInstances=true;
     const o=new T.Object3D();let k=0;
     records.forEach(({x,z,h,w,tint},i)=>{
       const y=height(x,z);o.rotation.set(0,range(0,tau),0);o.position.set(x,y+h*.38,z);o.scale.set(w*.08,h*.76,w*.08);

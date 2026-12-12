@@ -242,6 +242,7 @@ export function fountainRelief(T,root,source,center,humans){
     face.setIndex(ix);face.translate(0,-1.602,-.042);face.computeVertexNormals();
     const figures=new T.InstancedMesh(face,stone(0xb8ab96),heads.length);
     heads.forEach((m,i)=>figures.setMatrixAt(i,m));figures.castShadow=figures.receiveShadow=true;
+    figures.userData.fixedInstances=true;
     figures.name='Brunnen · Köpfe der Träger und Stifter';root.add(figures);
   }
   k.flush('Brunnen · Akanthus, Faltenwurf und Kartuschen');oval.dispose();

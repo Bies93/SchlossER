@@ -57,7 +57,8 @@ export function addPalaceWings(T,root,world,common,poster,seal,craft){
   };
   const lightSites=[];
   let posterFace,hatch;
-  const visitors=[];
+  const visitors=[],nearest=[];
+  let lightX=Infinity,lightZ=Infinity,lightState='';
   const lamps=Array.from({length:3},()=>{
     const light=new T.PointLight(0xffdfb5,0,9.8,2);group.add(light);return light;
   });
@@ -89,6 +90,7 @@ export function addPalaceWings(T,root,world,common,poster,seal,craft){
   const plaques=[print('ARCHITEKTUR UND GARTEN','#424d4d',true),print('SCHLOSS UND UNIVERSITÄT','#5b4540')];
   for(const sign of [-1,1]){
     const library=sign<0,rootWing=new T.Group();rootWing.name=library?'Nordflügel · Lesesaal':'Südflügel · Galerie';group.add(rootWing);
+    rootWing.userData.palaceZone=library?'north':'south';
     if(!library)hatch=galleryHatch(T,rootWing,world,materials);
     const p=(u,y,d)=>[sign*u,y,sign*d],k=architectureKit(T,rootWing,materials);
     const props=stationery(T,k,rootWing,{cloth:['bookA','bookB','bookC','bookD']});
@@ -352,14 +354,27 @@ export function addPalaceWings(T,root,world,common,poster,seal,craft){
     },
     update(p,id,dt=0){
       const engaged=p.y>-.9&&Math.abs(p.z)<Z+.18&&Math.abs(p.x)<outer+.09;
-      const nearest=engaged?lightSites.map(s=>({...s,d:(s.point[0]-p.x)**2+(s.point[2]-p.z)**2}))
-        .sort((a,b)=>a.d+a.bias-b.d-b.bias).slice(0,lamps.length):[];
-      lamps.forEach((light,i)=>{
-        const target=nearest[i];
-        if(target){light.position.fromArray(target.point);light.color.setHex(target.color);}
-        const fade=target?Math.max(0,Math.min(1,(172-target.d)/52)):0;
-        light.intensity=target?target.power*(id==='night'?1.21:1)*fade:0;
-      });
+      const state=engaged?id:'off';
+      if(lightState!==state||engaged&&(p.x!==lightX||p.z!==lightZ)){
+        lightState=state;lightX=p.x;lightZ=p.z;
+        nearest.length=0;
+        if(engaged)for(const site of lightSites){
+          site.d=(site.point[0]-p.x)**2+(site.point[2]-p.z)**2;
+          let n=nearest.length;
+          while(n&&nearest[n-1].score>site.d+site.bias)n--;
+          if(n>=lamps.length)continue;
+          site.score=site.d+site.bias;
+          for(let j=Math.min(nearest.length,lamps.length-1);j>n;j--)nearest[j]=nearest[j-1];
+          nearest[n]=site;
+        }
+        for(let i=0;i<lamps.length;i++){
+          const light=lamps[i],target=nearest[i];
+          if(!target){light.intensity=0;continue;}
+          light.position.fromArray(target.point);light.color.setHex(target.color);
+          const fade=Math.max(0,Math.min(1,(172-target.d)/52));
+          light.intensity=target.power*(id==='night'?1.21:1)*fade;
+        }
+      }
       let animated=false;
       for(const tick of visitors)animated=tick?.(dt,p)||animated;
       return animated;

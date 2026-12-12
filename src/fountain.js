@@ -236,7 +236,7 @@ export function makeFountain(T,scene,original,quest,humans){
   }
   return {
     find,
-    reflect:mirror.reflect,
+    reflect:mirror.reflect,invalidateMirror:mirror.invalidate,
     syncView,
     setPreset(id){
       lamps.value=LIGHTING[id]?.lamps??0;night.value=id==='night'?1:0;

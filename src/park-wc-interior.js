@@ -1,3 +1,4 @@
+import {queueRoom} from './room-preload.js';
 import {architectureKit} from './architecture-kit.js';
 import {portalSight} from './portal-sight.js';
 import {sharedSet,randomSource} from './surface-detail.js';
@@ -300,6 +301,7 @@ export function addWcInterior(T,scene,world,quest){
     staging.environment=source.environment;staging.environmentIntensity=source.environmentIntensity;
     staging.environmentRotation.copy(source.environmentRotation);staging.fog=source.fog;
     camera.layers.set(WC_LAYER);camera.position.set(...p(13.37,b+1.67,3.91));camera.lookAt(...p(17.08,b+1.35,.44));
+    if(queueRoom(renderer,T,source,camera,[group]))return;
     const viewport=renderer.getViewport(new T.Vector4()),clip=renderer.getScissor(new T.Vector4()),test=renderer.getScissorTest(),shadow=renderer.shadowMap.needsUpdate;
     const objects=[];
     group.visible=true;staging.add(group);

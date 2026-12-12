@@ -241,7 +241,7 @@ body[data-state=loading]>header{display:none}
 #upper-flash{position:absolute;inset:0;z-index:6;opacity:0;background:#fff;pointer-events:none}
 #berg-fade{position:absolute;inset:0;z-index:6;opacity:0;background:#0d2427;pointer-events:none}
 .panel{position:absolute;left:max(clamp(12px,4vw,60px),env(safe-area-inset-left));bottom:calc(clamp(12px,5vh,58px) + env(safe-area-inset-bottom));width:min(440px,calc(100% - max(12px,env(safe-area-inset-left)) - max(12px,env(safe-area-inset-right))));
- max-height:calc(100% - 18px - env(safe-area-inset-bottom));overflow:auto;background:#141d1bf5;border:1px solid var(--line);border-top:2px solid var(--accent);border-radius:8px;padding:clamp(15px,2.6vw,26px);box-shadow:0 16px 44px #0006}
+ max-height:calc(100% - clamp(12px,5vh,58px) - 8px - env(safe-area-inset-bottom) - env(safe-area-inset-top));overflow:auto;background:#141d1bf5;border:1px solid var(--line);border-top:2px solid var(--accent);border-radius:8px;padding:clamp(15px,2.6vw,26px);box-shadow:0 16px 44px #0006}
 .eyebrow{margin:0 0 6px;color:var(--accent);font-size:10px;letter-spacing:.18em;text-transform:uppercase;font-weight:700}
 .panel h1,.panel h2,dialog h2{margin:0;font:normal clamp(26px,4vw,40px)/1.05 Georgia,serif;letter-spacing:-.035em}
 .panel p:not(.eyebrow),dialog p{margin:10px 0;color:var(--muted)}
@@ -253,6 +253,12 @@ body[data-state=loading]>header{display:none}
 .light-switch button:disabled{opacity:.48;cursor:not-allowed}
 .quality-switch{margin-top:8px;display:flex;gap:10px;align-items:center;justify-content:space-between;color:var(--muted);font-size:12px}
 .quality-switch select{min-width:132px;min-height:35px;font:inherit;color:var(--ink);color-scheme:dark;background:#1a2522;border:1px solid var(--line);border-radius:7px;padding:0 10px}
+#performance{position:absolute;z-index:5;pointer-events:none;right:12px;top:64px;max-width:95vw;margin:0;
+ padding:10px 12px;border-left:2px solid #d4ae68;border-radius:4px;background:#10201df0;color:#fff4d9;
+ font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;font-variant-numeric:tabular-nums}
+#graphics-reset{position:absolute;inset:0;z-index:12;background:#121b19ed;text-align:center;padding:25vh 15px 0}
+#graphics-reset button{margin:12px auto}
+#frame-mode{max-width:52%}
 #audio-settings{margin-top:8px;border:1px solid var(--line);border-radius:7px;padding:5px 9px;color:var(--muted);font-size:12px}
 #audio-settings summary{cursor:pointer}
 #audio-settings label{display:grid;grid-template-columns:65px 1fr;align-items:center;gap:6px;margin:6px 0}
@@ -328,6 +334,11 @@ body[data-input=touch] #moosfunk-caption{bottom:calc(max(184px,23%) + env(safe-a
 </header>
 <main aria-label="Erlanger Schloss und Schlossgarten">
   <div id="canvas"></div>
+  <pre id="performance" hidden aria-label="Leistungsanzeige"></pre>
+  <section id="graphics-reset" hidden role="alert">
+    <p>Die Grafikverbindung wurde unterbrochen. Das Spiel wartet auf die Wiederherstellung.</p>
+    <button type="button" class="primary" onclick="location.reload()">Spiel neu laden</button>
+  </section>
   <div id="upper-flash" aria-hidden="true"></div>
   <div id="berg-fade" aria-hidden="true"></div>
   <button class="tool" id="pause" type="button" aria-label="Spiel pausieren" title="Pause">Ⅱ</button>
@@ -394,7 +405,7 @@ body[data-input=touch] #moosfunk-caption{bottom:calc(max(184px,23%) + env(safe-a
     <h1 class="ready-copy">Schloss &amp; Schlossgarten</h1>
     <h2 class="paused-copy">Pausiert</h2>
     <p class="ready-copy">Vom Schlossplatz durch die Halle in den Garten.</p>
-    <p class="desktop-copy shortcuts"><kbd>WASD</kbd> gehen · <kbd>Umschalt</kbd> rennen · <kbd>Strg&nbsp;links</kbd> knien · <kbd>Leertaste</kbd> springen<br><kbd>E</kbd> interagieren · Mausrad Waffe wechseln · Linksklick schlagen/schießen · <kbd>R</kbd> optional nachladen · <kbd>Esc</kbd> Pause</p>
+    <p class="desktop-copy shortcuts"><kbd>WASD</kbd> gehen · <kbd>Umschalt</kbd> rennen · <kbd>Strg&nbsp;links</kbd> knien · <kbd>Leertaste</kbd> springen<br><kbd>E</kbd> interagieren · Mausrad Waffe wechseln · Linksklick schlagen/schießen · <kbd>R</kbd> optional nachladen · <kbd>Esc</kbd> Pause · <kbd>F3</kbd> Leistung</p>
     <p class="touch-copy shortcuts">Links gehen, rechts umsehen. „Waffe wechseln“ wählt die nächste Waffe oder steckt sie weg; die große Taste schlägt oder schießt.</p>
     <label class="ghoul-option"><input id="with-ghouls" type="checkbox"> Ghoul-Survival · Wellen im Schlossgarten</label>
     <fieldset class="light-switch" id="lighting">
@@ -407,6 +418,14 @@ body[data-input=touch] #moosfunk-caption{bottom:calc(max(184px,23%) + env(safe-a
         <option value="fast">Flüssig</option>
         <option value="normal" selected>Normal</option>
         <option value="high">Hoch</option>
+      </select>
+    </label>
+    <label class="quality-switch">Bildrate
+      <select id="frame-mode" title="Automatisch passt die Überabtastung an. F3 zeigt die Leistung an.">
+        <option value="free">Unbegrenzt</option>
+        <option value="adaptive">Automatisch</option>
+        <option value="45">Max. 45 FPS</option>
+        <option value="30">Max. 30 FPS</option>
       </select>
     </label>
     <details id="audio-settings">

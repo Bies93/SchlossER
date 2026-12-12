@@ -14,7 +14,7 @@ export function sceneQuery(T,scene,player){
     if(/metal|iron|stahl|guss|stahlblech|stahlgitter/i.test(name)||o.material.metalness>.49)return 'metal';
     return 'surface';
   }
-  function build(){
+  function build(yieldFrame){
     fixed.length=moving.length=0;scene.updateMatrixWorld(true);
     function visit(o,dynamic=false){
       if(o===player||o.userData.namedNpc||o.userData.noSceneQuery)return;
@@ -27,8 +27,7 @@ export function sceneQuery(T,scene,player){
         if(local&&!local.isEmpty()&&(dynamic||local.getSize(intersection).lengthSq()>.0784)){
           const bounds=local.clone().applyMatrix4(o.matrixWorld);
           if(Number.isFinite(bounds.min.x)){
-            if(!byGeometry.has(g))byGeometry.set(g,triangleQuery(T,g));
-          (dynamic?moving:fixed).push({o,bounds,local,triangles:byGeometry.get(g),impact:impact(o)});
+            (dynamic?moving:fixed).push({o,bounds,local,triangles:null,impact:impact(o)});
           }
         }
       }
@@ -44,7 +43,27 @@ export function sceneQuery(T,scene,player){
       arr.sort((a,b)=>a.bounds.min[axis]+a.bounds.max[axis]-b.bounds.min[axis]-b.bounds.max[axis]);
       const i=arr.length>>1;return {box,mask,a:part(arr.slice(0,i)),b:part(arr.slice(i))};
     };
-    tree=part(fixed);
+    // Yield between large geometries on the loading screen. Standalone
+    // scene builders without a scheduler keep the synchronous API.
+    function index(entry){
+      const g=entry.o.geometry;
+      if(!byGeometry.has(g))byGeometry.set(g,triangleQuery(T,g));
+      entry.triangles=byGeometry.get(g);
+    }
+    if(!yieldFrame){
+      fixed.forEach(index);moving.forEach(index);tree=part(fixed);return;
+    }
+    return (async()=>{
+      let slice=performance.now();
+      for(const list of [fixed,moving])for(const entry of list){
+        index(entry);
+        if(performance.now()-slice>48){
+          await yieldFrame();
+          slice=performance.now();
+        }
+      }
+      tree=part(fixed);
+    })();
   }
   function trace(ray,max,mask,near=.02,any=false,surface){
     if(max<=near)return Infinity;

@@ -105,9 +105,10 @@ export const turfBoxDist=(b,x,z)=>{
   const a=Math.max(b.minX-x,0,x-b.maxX),c=Math.max(b.minZ-z,0,z-b.maxZ);
   return a*a+c*c;
 };
-export function plantParkTurf(T,parent,coverage,height,roots){
-  const root=new T.Group();root.name='Schlossrasen · kurze Halme und Nahdetail';parent.add(root);
-  const seed=randomSource(322548),grids=[new Map(),new Map()],rootGrid=new Map();
+// One bit per location. The same generator consumes exactly the same random
+// numbers in the offline bake and the browser, including rejected samples.
+function scatter(coverage,roots,bits,emit){
+  const seed=randomSource(322548),rootGrid=new Map();
   const id=(x,z)=>Math.floor(x/CELL)+':'+Math.floor(z/CELL);
   for(const t of roots){
     for(let z=Math.floor((t.z-t.r)/CELL);z<=Math.floor((t.z+t.r)/CELL);z++)
@@ -117,66 +118,105 @@ export function plantParkTurf(T,parent,coverage,height,roots){
         rootGrid.get(key).push(t);
       }
   }
-  const tints=[0xf4fbdc,0xfff7dc,0xf0f9e2,0xfaf7e3,0xe9f0d5,0xe9f6e0,0xfffadf].map(c=>new T.Color(c));
-  function add(bins,key,p){
-    if(!bins.has(key))bins.set(key,{minX:Infinity,maxX:-Infinity,minZ:Infinity,maxZ:-Infinity,plants:[]});
-    const bin=bins.get(key);
-    bin.minX=Math.min(p.x,bin.minX);bin.maxX=Math.max(p.x,bin.maxX);
-    bin.minZ=Math.min(p.z,bin.minZ);bin.maxZ=Math.max(p.z,bin.maxZ);bin.plants.push(p);
-  }
-  for(let row=0,z=-256;z<=-17;z+=STEP,row++)for(let x=-75;x<=75;x+=STEP){
+  let index=0;
+  for(let row=0,z=-256;z<=-17;z+=STEP,row++)for(let x=-75;x<=75;x+=STEP,index++){
     const a=x+(row%2)*.5*STEP+(seed()-.5)*STEP*.65,b=z+(seed()-.5)*STEP*.69;
-    if(seed()>coverage(a,b))continue;
-    const key=id(a,b);
-    if(rootGrid.get(key)?.some(t=>(a-t.x)**2+(b-t.z)**2<t.r**2))continue;
-    const formal=(Math.abs(a)<32&&b>-74)||(a< -35&&a> -65&&b>-85&&b< -26);
-    const p={
-      x:a,z:b,y:height(a,b)-.008,w:.77+seed()*.46,
-      h:(formal?.56:.64)+seed()*(formal?.38:.48),
-      yaw:(seed()<.66?(Math.floor((a+b*.045)/4.85)&1)*Math.PI:seed()*Math.PI*2)+(seed()-.5)*1.43,
-      col:tints[Math.floor(seed()*tints.length)]
-    };
-    add(grids[0],key,p);
-    if(seed()<.46)add(grids[1],key,{...p,yaw:p.yaw+1.53,h:p.h*1.06});
+    const chance=seed();
+    if(bits){
+      if(!(bits[index>>3]&(1<<(index&7))))continue;
+    }else{
+      if(chance>coverage(a,b))continue;
+      if(rootGrid.get(id(a,b))?.some(t=>(a-t.x)**2+(b-t.z)**2<t.r**2))continue;
+    }
+    const formal=(Math.abs(a)<32&&b>-74)||(a< -35&&a> -65&&b> -85&&b< -26);
+    const w=.77+seed()*.46,h=(formal?.56:.64)+seed()*(formal?.38:.48);
+    const yaw=(seed()<.66?(Math.floor((a+b*.045)/4.85)&1)*Math.PI:seed()*Math.PI*2)+(seed()-.5)*1.43;
+    const tint=Math.floor(seed()*7),fine=seed()<.46;
+    emit(index,a,b,w,h,yaw,tint,fine);
   }
+  return index;
+}
+export function bakeTurf({coverage,roots}){
+  const bytes=new Uint8Array(Math.ceil((Math.ceil(150/STEP)+1)*(Math.ceil(239/STEP)+1)/8));
+  const n=scatter(coverage,roots,null,i=>{bytes[i>>3]|=1<<(i&7);});
+  return bytes.slice(0,Math.ceil(n/8));
+}
+
+// Keep the full layout in compact CPU tiles. Only the small ring around the
+// viewer needs instance matrices, GPU buffers or nodes in the scene graph.
+export function turfTiles(coverage,roots,bits){
+  const grids=[new Map(),new Map()];
+  function add(j,key,x,z,w,h,yaw,tint){
+    const map=grids[j];
+    let b=map.get(key);
+    if(!b){b={minX:x,maxX:x,minZ:z,maxZ:z,values:[],n:0,mesh:null,dist:0};map.set(key,b);}
+    b.minX=Math.min(x,b.minX);b.maxX=Math.max(x,b.maxX);
+    b.minZ=Math.min(z,b.minZ);b.maxZ=Math.max(z,b.maxZ);
+    b.values.push(x,z,w,h,yaw,tint);b.n++;
+  }
+  scatter(coverage,roots,bits,(_,x,z,w,h,yaw,tint,fine)=>{
+    const key=Math.floor(x/CELL)*128+Math.floor(z/CELL);
+    add(0,key,x,z,w,h,yaw,tint);
+    if(fine)add(1,key,x,z,w,h*1.06,yaw+1.53,tint);
+  });
+  return grids.map(map=>Array.from(map.values(),b=>{b.values=Float32Array.from(b.values);return b;}));
+}
+
+export function plantParkTurf(T,parent,coverage,height,roots,bits){
+  const root=new T.Group();root.name='Schlossrasen · kurze Halme und Nahdetail';parent.add(root);
+  const grids=turfTiles(coverage,roots,bits);
+  const tints=[0xf4fbdc,0xfff7dc,0xf0f9e2,0xfaf7e3,0xe9f0d5,0xe9f6e0,0xfffadf].map(c=>new T.Color(c));
   const pose=new T.Object3D(),layers=['base','fine'].map((name,j)=>{
     const range={value:new T.Vector2()},g=j?bladeGeometry(T,142891):coverGeometry(T),
       material=grassMaterial(T,j?null:coverTexture(T),range);
-    const bins=Array.from(grids[j].values(),bin=>{
-      const n=bin.plants.length,mesh=new T.InstancedMesh(g,material,n);
-      mesh.name=j?'Rasen · dichtes Nahdetail':'Rasen · Grundhalme';
-      mesh.receiveShadow=true;mesh.userData.noSceneQuery=true;
-      bin.plants.forEach((p,i)=>{
-        pose.position.set(p.x,p.y,p.z);pose.rotation.y=p.yaw;pose.scale.set(p.w,p.h,p.w);pose.updateMatrix();
-        mesh.setMatrixAt(i,pose.matrix);mesh.setColorAt(i,p.col);
-      });
-      mesh.computeBoundingSphere();mesh.visible=false;root.add(mesh);
-      const {minX,maxX,minZ,maxZ}=bin;
-      return {n,mesh,minX,maxX,minZ,maxZ,dist:0};
-    });
-    return {bins,name,range,visible:[],candidates:[]};
+    const bins=grids[j],capacity=bins.reduce((n,b)=>Math.max(n,b.n),1),free=[];
+    function assign(bin){
+      let mesh=free.pop();
+      if(!mesh){
+        mesh=new T.InstancedMesh(g,material,capacity);
+        mesh.name=j?'Rasen · dichtes Nahdetail':'Rasen · Grundhalme';
+        mesh.receiveShadow=true;mesh.userData.noSceneQuery=true;root.add(mesh);
+        mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      }
+      const a=bin.values;
+      mesh.count=bin.n;
+      for(let i=0,k=0;i<bin.n;i++,k+=6){
+        pose.position.set(a[k],height(a[k],a[k+1])-.008,a[k+1]);
+        pose.rotation.y=a[k+4];pose.scale.set(a[k+2],a[k+3],a[k+2]);pose.updateMatrix();
+        mesh.setMatrixAt(i,pose.matrix);mesh.setColorAt(i,tints[a[k+5]]);
+      }
+      mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true;
+      mesh.computeBoundingSphere();bin.mesh=mesh;
+    }
+    return {bins,name,range,visible:[],candidates:[],free,assign};
   });
   let lastX=Infinity,lastZ=Infinity,lastQuality;
   return (p,quality='normal')=>{
     const profile=TURF_PROFILES[quality]??TURF_PROFILES.normal;
     if(lastQuality===profile&&Math.abs(p.x-lastX)+Math.abs(p.z-lastZ)<.38)return;
-    lastQuality=profile;
-    lastX=p.x;lastZ=p.z;
-    for(const {bins,name,range,visible,candidates} of layers){
+    lastQuality=profile;lastX=p.x;lastZ=p.z;
+    for(const {bins,name,range,visible,candidates,free,assign} of layers){
       const lod=profile[name];range.value.set(lod.fade**2,lod.end**2);
-      for(const b of visible)b.mesh.visible=false;
-      visible.length=candidates.length=0;
+      for(const b of visible)b.draw=0;
+      candidates.length=0;
       for(const b of bins){
         b.dist=turfBoxDist(b,p.x,p.z);
-        // pad for shader movement and the batched .38 m CPU update interval
         if(b.dist<=(lod.end+.50)**2)candidates.push(b);
       }
       candidates.sort((a,b)=>a.dist-b.dist);
-      let remaining=lod.max;
+      let remaining=lod.max,count=0;
       for(const b of candidates){
         if(remaining<=0)break;
-        b.mesh.count=Math.min(remaining,b.n);b.mesh.visible=true;
-        remaining-=b.mesh.count;visible.push(b);
+        b.draw=Math.min(remaining,b.n);remaining-=b.draw;count++;
+      }
+      for(const b of visible)if(!b.draw){
+        b.mesh.visible=false;free.push(b.mesh);b.mesh=null;
+      }
+      visible.length=0;
+      for(let i=0;i<count;i++){
+        const b=candidates[i];
+        if(!b.mesh)assign(b);
+        b.mesh.count=b.draw;b.mesh.visible=true;visible.push(b);
       }
     }
   };

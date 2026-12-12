@@ -1,3 +1,6 @@
+import * as T from 'three';
+import {gardenTurfInput} from './src/garden.js';
+import {bakeTurf} from './src/park-turf.js';
 import {build} from 'esbuild';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
@@ -11,7 +14,8 @@ const template=await readFile(filepath('src/template.html'),'utf8');
 const bootAssets={ART:'assets/loading-schloss-kupferstich.webp',
   DESK:'assets/loading-archivgrund.webp',SEAL:'assets/loading-wachssiegel.webp'};
 const license=await readFile(filepath('node_modules/three/LICENSE'),'utf8');
-const bundle=(await build({entryPoints:[filepath('src/app.js')],bundle:true,minify:true,write:false,legalComments:'inline'})).outputFiles[0].text;
+const turf=Buffer.from(bakeTurf(gardenTurfInput(T))).toString('base64');
+const bundle=(await build({define:{__TURF_BITS__:JSON.stringify(turf)},entryPoints:[filepath('src/app.js')],bundle:true,minify:true,write:false,legalComments:'inline'})).outputFiles[0].text;
 const names=['sandstone_facade','sandstone_trim','fountain_stone','oak_door','plaza_pavers','roof_slate'];
 const refs={model:'assets/schloss.glb',sculptures:'assets/skulpturen.glb',music:'assets/moorlicht.mp3',clubMusic:'assets/schlosskeller-2099.mp3',
   galleryPoster:'assets/galerie-bies.webp',galleryChoir:'assets/galerie-chor.mp3',orbVoice:'assets/orb-stimme.flac',

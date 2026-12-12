@@ -204,10 +204,16 @@ function batch(T,parent,list,g,mat,name,cast=false){
     o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.y=yaw;
     o.updateMatrix();mesh.setMatrixAt(i,o.matrix);if(tint)mesh.setColorAt(i,tint);
   });
+  mesh.userData.fixedInstances=mesh.userData.plantTile=true;
+  if(mat.userData.fadeEnd){
+    mesh.userData.fadeEnd=mat.userData.fadeEnd;
+    mesh.userData.roots=list.map(({x,z})=>({x,z}));
+  }
   mesh.name=name;mesh.castShadow=cast;mesh.receiveShadow=true;mesh.computeBoundingSphere();parent.add(mesh);
   return mesh;
 }
 function fade(material,near,far){
+  material.userData.fadeEnd=far;
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying float erlDetail;')
       .replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -318,20 +324,10 @@ function buildUpperKnot(T,group,record,trunk,wood){
   heart.position.z=.014;heart.scale.set(.013,.013,.012);bloom.add(petals,heart);
 }
 
-export function plantGarden(T,group,world,treeSites,coverage,height,shrubSites=[]){
-  const heroes=['sweep','spire','fork','bank','court'];
-  const shapes=[...Array.from({length:6},(_,i)=>treeVariant(T,i)),
-    ...heroes.map((hero,i)=>treeVariant(T,6+i,hero)),treeVariant(T,1,null,true),treeVariant(T,4,null,true)],
-    rng=randomSource(42274);
-  const leaf=new T.MeshLambertMaterial({map:leafAtlas(T),alphaTest:.30,alphaToCoverage:true,
-    side:T.DoubleSide,vertexColors:true});
-  const wood=new T.MeshStandardMaterial({...repeatSet(T,'bark',512),roughness:1,vertexColors:true});
-  wood.normalScale.setScalar(.84);
-  const nearLeaf=leaf.clone(),midLeaf=leaf.clone();
-  fade(nearLeaf,23,43);fade(midLeaf,58,86);
-  const sway={value:0};
-  for(const m of [leaf,nearLeaf,midLeaf])airyLeaf(T,m,sway);
-  const treeBins=new Map(),parts=[],roots=[];
+const heroes=['sweep','spire','fork','bank','court'];
+export function treePlan(T,treeSites,height){
+  const rng=randomSource(42274);
+  const treeBins=new Map(),roots=[];
   const tones={wine:[1.23,.44,.60],deep:[.83,.92,.86],fresh:[1.10,1.06,.79]};
   for(const {x,z,h,species,hero,backdrop=false,infill=false,tone} of treeSites){
     const oak=species==='oak',i=infill?11+(oak?0:1):hero?6+heroes.indexOf(hero):(oak?0:3)+Math.floor(rng()*3),s=h/(oak?14.1:16.8);
@@ -340,11 +336,31 @@ export function plantGarden(T,group,world,treeSites,coverage,height,shrubSites=[
     const leaf=tone?tint.clone().multiply(new T.Color().setRGB(...tones[tone])):tint;
     const record={x,y:backdrop?-.24:height(x,z),z,sx,sy:s,sz,yaw:hero?Math.PI*.17:rng()*TAU,tint,i,backdrop,infill,leaf};
     put(treeBins,x,z,record);
-    if(!backdrop&&x===UPPER_ENTRY.treeX&&z===UPPER_ENTRY.treeZ)buildUpperKnot(T,group,record,shapes[i][0],wood);
+
     if(!backdrop){
       const r=(species==='oak'?.73:.57)*Math.max(sx,sz)*(hero?1.16:1);
-      world.circle(x,z,r);roots.push({x,z,r:r+.34});
+      roots.push({x,z,r:r+.34,collision:r});
     }
+  }
+  return {treeBins,roots,rng};
+}
+
+export function plantGarden(T,group,world,treeSites,coverage,height,shrubSites=[],turfBits){
+  const parts=[],{treeBins,roots,rng}=treePlan(T,treeSites,height);
+  for(const {x,z,collision} of roots)world.circle(x,z,collision);
+  const shapes=[...Array.from({length:6},(_,i)=>treeVariant(T,i)),
+    ...heroes.map((hero,i)=>treeVariant(T,6+i,hero)),treeVariant(T,1,null,true),treeVariant(T,4,null,true)];
+  const leaf=new T.MeshLambertMaterial({map:leafAtlas(T),alphaTest:.30,alphaToCoverage:true,
+    side:T.DoubleSide,vertexColors:true});
+  const wood=new T.MeshStandardMaterial({...repeatSet(T,'bark',512),roughness:1,vertexColors:true});
+  wood.normalScale.setScalar(.84);
+  const nearLeaf=leaf.clone(),midLeaf=leaf.clone();
+  fade(nearLeaf,23,43);fade(midLeaf,58,86);
+  const sway={value:0};
+  for(const m of [leaf,nearLeaf,midLeaf])airyLeaf(T,m,sway);
+  for(const bin of treeBins.values())for(const record of bin.records){
+    if(!record.backdrop&&record.x===UPPER_ENTRY.treeX&&record.z===UPPER_ENTRY.treeZ)
+      buildUpperKnot(T,group,record,shapes[record.i][0],wood);
   }
   for(const bin of treeBins.values())for(let i=0;i<shapes.length;i++){
     const list=bin.records.filter(o=>o.i===i);if(!list.length)continue;
@@ -376,7 +392,7 @@ export function plantGarden(T,group,world,treeSites,coverage,height,shrubSites=[
       batch(T,group,bin.records,g,leaf,'Parkrand · lockeres Unterholz')
     ]});
   }
-  const turf=coverage?plantParkTurf(T,group,coverage,height,roots):()=>{};
+  const turf=coverage?plantParkTurf(T,group,coverage,height,roots,turfBits):()=>{};
   let lastX=Infinity,lastZ=Infinity,lastQuality;
   return (position,time,quality)=>{
     sway.value=time*.001;

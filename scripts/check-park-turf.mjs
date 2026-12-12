@@ -1,20 +1,21 @@
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {plantParkTurf,TURF_PROFILES,turfTriangleCap,turfBoxDist} from '../src/park-turf.js';
+import {plantParkTurf,bakeTurf,turfTiles,TURF_PROFILES,turfTriangleCap,turfBoxDist} from '../src/park-turf.js';
 const root=new T.Group();
-const update=plantParkTurf(T,root,(x,z)=>x>=-30&&x<=30&&z>=-100&&z<=-25&&Math.abs(x)>.95?1:0,()=>0,[{x:7,z:-45,r:.83}]);
+const coverage=(x,z)=>x>=-30&&x<=30&&z>=-100&&z<=-25&&Math.abs(x)>.95?1:0;
+const roots=[{x:7,z:-45,r:.83}],bits=bakeTurf({coverage,roots});
+const update=plantParkTurf(T,root,coverage,()=>0,roots,bits);
 const meshes=root.children[0].children;
-assert.ok(meshes.length>40);
-const p=new T.Vector3(),m=new T.Matrix4();
+assert.equal(meshes.length,0);
+const grids=turfTiles(coverage,roots,bits);
+assert.deepEqual(grids,turfTiles(coverage,roots,null));
 const coverSites=new Set(),fineSites=[];
-for(const mesh of meshes){
-  assert.ok(!mesh.castShadow&&mesh.userData.noSceneQuery&&!mesh.material.transparent);
-  const max=mesh.instanceMatrix.count;
-  for(let i=0;i<max;i++){
-    mesh.getMatrixAt(i,m);p.setFromMatrixPosition(m);
-    assert.ok(Math.abs(p.x)>.949&&Math.hypot(p.x-7,p.z+45)>.829);
-    const id=p.x+':'+p.z;
-    if(mesh.material.map)coverSites.add(id);else fineSites.push(id);
+for(const [layer,bins] of grids.entries())for(const {values} of bins){
+  for(let i=0;i<values.length;i+=6){
+    const x=values[i],z=values[i+1];
+    assert.ok(Math.abs(x)>.949&&Math.hypot(x-7,z+45)>.829);
+    const id=x+':'+z;
+    if(layer===0)coverSites.add(id);else fineSites.push(id);
   }
 }
 assert.ok(fineSites.length>0&&fineSites.every(p=>coverSites.has(p)));
@@ -38,3 +39,18 @@ update({x:0,z:-65},'high');assert.ok(count()>fast);
 update({x:200,z:200});assert.ok(meshes.every(m=>!m.visible));
 assert.equal(turfBoxDist({minX:0,maxX:7,minZ:0,maxZ:7},9,-1),5);
 console.log('Rasen: Ausschlüsse und unabhängige Schichten geprüft.');
+
+const p=new T.Vector3(),m=new T.Matrix4(),fineSet=new Set(fineSites);
+for(let i=0;i<40;i++){
+  update({x:i%2?7:-18,z:i%2?-45:-88},'high');
+  for(const mesh of meshes)if(mesh.visible){
+    assert.ok(!mesh.castShadow&&mesh.userData.noSceneQuery&&!mesh.material.transparent);
+    mesh.computeBoundingSphere();
+    for(let j=0;j<mesh.count;j++){
+      mesh.getMatrixAt(j,m);p.setFromMatrixPosition(m);
+      assert.ok((mesh.material.map?coverSites:fineSet).has(p.x+':'+p.z));
+      assert.ok(mesh.boundingSphere.containsPoint(p));
+    }
+  }
+}
+assert.ok(meshes.length<grids[0].length);

@@ -53,6 +53,7 @@ export function makeHall(T,root,M,world,leaves,poster,seal,moosfunk){
   const MAT={...M,limestone,limewash,plaster,tileA,tileB,tileC,border,marginStone,lineStone,
     hallLime,hallPanel,hallStone,hallTrim,hallOak,hallSeat,hallBronze,hallMat,hallShade};
   const room=new T.Group();room.name='Schloss · interpretierte Eingangshalle';root.add(room);
+  room.userData.palaceZone='hall';
   const k=architectureKit(T,room,MAT),box=(m,l,r,b,t,a,d)=>k.box(m,q,l,r,b,t,a,d);
   const dressing=hallDressing(T,k,room,world);
   const spring=3.42,rise=1.37;
@@ -185,7 +186,14 @@ export function makeHall(T,root,M,world,leaves,poster,seal,moosfunk){
   const butler=palaceButler(T,room,world);
 
   const doors=Object.values(PORTALS).map(d=>({...d,leaves:leaves[d.id],progress:0,target:0}));
-  for(const d of doors)for(const {mesh} of d.leaves)mesh.userData.movingOccluder=true;
+  // Back the narrow joint between leaves when closed, even if the hall isn't drawn.
+  for(const d of doors){
+    for(const {mesh} of d.leaves)mesh.userData.movingOccluder=true;
+    const geometry=new T.BoxGeometry(d.half*2+.03,d.spring+d.rise-y+.02,.012);
+    const seam=new T.Mesh(geometry,new T.MeshStandardMaterial({color:0x382a23,roughness:.92}));
+    seam.position.set(0,(d.spring+d.rise+y)*.5,d.z-d.side*(d.id==='east'?.233:.166));
+    seam.userData.noSceneQuery=true;seam.name=d.label+' · Türfalz';root.add(seam);d.seam=seam;
+  }
   const closeEnough=(p,d,dist)=>Math.hypot(p.x,(p.z-d.z)*.91)<dist;
   for(const d of doors){
     const narrow=d.half-.034,outer=d.z+d.side*(d.id==='east'?.62:.51),inner=d.z-d.side*2.35;
@@ -226,6 +234,7 @@ export function makeHall(T,root,M,world,leaves,poster,seal,moosfunk){
       if(d.progress===d.target)continue;
       if(d.target===0&&Math.abs(p.z-d.z)<.92&&Math.abs(p.x)<d.half+.36)d.target=1;
       d.progress= d.target===1 ? Math.min(1,d.progress+dt/.79) : Math.max(0,d.progress-dt/.86);
+      d.seam.visible=d.progress===0;
       const t=step(d.progress),a=(t*t*(3-2*t))*1.57;
       for(const l of d.leaves)l.mesh.rotation.y=l.closed-l.sign*a;
       changed=true;shadow||=d.progress===d.target;
@@ -243,6 +252,6 @@ export function makeHall(T,root,M,world,leaves,poster,seal,moosfunk){
     return {changed,shadow};
   }
   function setPreset(id){preset=id;wings.setPreset(id);hallShade.emissiveIntensity=id==='night'?.86:.58}
-  return {targetFor,commit,usable,update,setPreset,butler,prepareLab:lab.prepare,labVisible:lab.visible,seesLabExit:lab.seesExit,lodgeOpen:wings.hatch.open,
+  return {doors:Object.fromEntries(doors.map(d=>[d.id,d])),targetFor,commit,usable,update,setPreset,butler,prepareLab:lab.prepare,labVisible:lab.visible,seesLabExit:lab.seesExit,lodgeOpen:wings.hatch.open,
     staffTalk(player,camera){return lab.staffTalk(player.body.position,camera.getWorldDirection(look));}};
 }

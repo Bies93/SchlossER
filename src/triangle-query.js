@@ -4,7 +4,10 @@ export function triangleQuery(T,g){
   const vertices=g.attributes.position,index=g.index;
   const count=Math.floor((index?.count??vertices.count)/3),stride=9;
   if(count<144)return null;
-  const ids=new Uint32Array(count);
+  const ids=count<=65535?new Uint16Array(count):new Uint32Array(count);
+  // Packed nodes: six bounds and two child offsets, or a negative leaf
+  // offset and its exclusive end. IDs still reference the original triangles.
+  let nodes=new Float32Array(8*Math.ceil(count/4)),used=0;
   let info=new Float32Array(count*stride);
   const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
   function vertex(i,out){out.fromBufferAttribute(vertices,index?index.getX(i):i);}
@@ -25,44 +28,58 @@ export function triangleQuery(T,g){
         low[k]=Math.min(low[k],info[j+6+k]);high[k]=Math.max(high[k],info[j+6+k]);
       }
     }
-    const box=new T.Box3(new T.Vector3(...lo),new T.Vector3(...hi)).expandByScalar(.00004);
-    if(end-start<=16||depth>=24)return {box,start,end};
-    const spread=high.map((v,i)=>v-low[i]),axis=spread.indexOf(Math.max(...spread));
-    if(spread[axis]<.00004)return {box,start,end};
+    const node=used;used+=8;
+    if(used>nodes.length){
+      const larger=new Float32Array(nodes.length*2);larger.set(nodes);nodes=larger;
+    }
+    let spread=0,axis=0;
+    for(let k=0;k<3;k++){
+      nodes[node+k]=lo[k]-.00004;nodes[node+3+k]=hi[k]+.00004;
+      const d=high[k]-low[k];if(d>spread){spread=d;axis=k;}
+    }
+    nodes[node+6]=-start-1;nodes[node+7]=end;
+    if(end-start<=16||depth>=24||spread<.00004)return node;
     const mid=(high[axis]+low[axis])*.5;let split=start;
     for(let i=start;i<end;i++)if(info[ids[i]*stride+6+axis]<mid){
       const id=ids[split];ids[split++]=ids[i];ids[i]=id;
     }
-    if(split===start||split===end)return {box,start,end};
-    return {box,left:build(start,split,depth+1),right:build(split,end,depth+1)};
+    if(split===start||split===end)return node;
+    const left=build(start,split,depth+1),right=build(split,end,depth+1);
+    nodes[node+6]=left;nodes[node+7]=right;
+    return node;
   }
-  const root=build(0,count,0);
+  build(0,count,0);
   info=null;
-  return {root,ids,vertex};
+  return {nodes:nodes.slice(0,used),ids,vertex};
 }
 
 export function triangleIntersection(T){
   const local=new T.Ray(),target=new T.Vector3(),inverse=new T.Matrix4();
-  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),queue=[];
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),queue=[],distances=[],box=new T.Box3();
   return (tree,source,matrix,near,far,any)=>{
     inverse.copy(matrix).invert();
     local.origin.copy(source.origin).applyMatrix4(inverse);
     // Keep world-metre parametrization even under non-uniform scale.
     local.direction.copy(source.origin).add(source.direction).applyMatrix4(inverse).sub(local.origin);
     const invLen=1/local.direction.lengthSq();let nearest=Infinity;
+    const nodes=tree.nodes;
     function enter(n){
-      if(n.box.containsPoint(local.origin))return 0;
-      if(!local.intersectBox(n.box,target))return Infinity;
+      box.min.fromArray(nodes,n);box.max.fromArray(nodes,n+3);
+      if(box.containsPoint(local.origin))return 0;
+      if(!local.intersectBox(box,target))return Infinity;
       return target.sub(local.origin).dot(local.direction)*invLen;
     }
-    queue.length=0;queue.push(tree.root);
+    function push(n,d){if(Number.isFinite(d)&&d<=far){queue.push(n);distances.push(d);}}
+    queue.length=distances.length=0;push(0,enter(0));
     while(queue.length){
-      const n=queue.pop();if(enter(n)>far)continue;
-      if(n.left){
-        if(enter(n.left)<enter(n.right))queue.push(n.right,n.left);else queue.push(n.left,n.right);
+      const n=queue.pop();if(distances.pop()>far)continue;
+      const left=nodes[n+6],right=nodes[n+7];
+      if(left>=0){
+        const dl=enter(left),dr=enter(right);
+        if(dl<dr){push(right,dr);push(left,dl);}else{push(left,dl);push(right,dr);}
         continue;
       }
-      for(let i=n.start;i<n.end;i++){
+      for(let i=-1-left;i<right;i++){
         const j=tree.ids[i]*3;
         tree.vertex(j,a);tree.vertex(j+1,b);tree.vertex(j+2,c);
         if(!local.intersectTriangle(a,b,c,false,target))continue;
