@@ -1,6 +1,8 @@
 import {architectureKit} from './architecture-kit.js';
 import {ageMasonry,randomSource,sharedSet} from './surface-detail.js';
 import {ORANGERY_END_PIER,ORANGERY_HALL as hall,orangeryWingPoints as wing,ORANGERY_SECTIONS as sections} from './orangery-plan.js';
+import {facadeArt} from './university-art.js';
+import {gardenGlass,facadeStone,capital} from './garden-facades.js';
 import {orangeryCarvings} from './orangery-carving.js';
 
 const eave=6.45,attic=.71;
@@ -34,39 +36,23 @@ function tileMap(T){
   const map=new T.CanvasTexture(canv);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=8;return map;
 }
 
-function reflectedGlass(T,color){
-  const material=new T.MeshStandardMaterial({color,roughness:.28,metalness:.54,envMapIntensity:1.08});
-  material.onBeforeCompile=sh=>{
-    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 orangeryP;')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\norangeryP=(modelMatrix*vec4(position,1.)).xyz;');
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 orangeryP;')
-      .replace('#include <color_fragment>',`#include <color_fragment>
-       float cloud=clamp((orangeryP.y-.8)*.18,0.,1.);
-       float strip=sin(orangeryP.z*1.22+orangeryP.x*1.53);
-       float canopy=sin(orangeryP.z*3.18+orangeryP.x*2.11)*sin(orangeryP.y*2.8+orangeryP.z*.36);
-       float shadow=smoothstep(-.12,.49,strip*.49+canopy*.29);
-       diffuseColor.rgb*=mix(vec3(.65,.68,.57),vec3(.95,1.06,1.12),cloud);
-       diffuseColor.rgb+=vec3(.023,.034,.039)*cloud*(1.-shadow);
-      `);
-  };
-  material.customProgramCacheKey=()=> 'orangerie-glass-1';return material;
-}
-
 export function addOrangery(T,parent,world,finish){
   const g=new T.Group();g.name='Orangerie · barocke Fassaden und Mansarddächer';parent.add(g);
-  const plaster=new T.MeshStandardMaterial({...sharedSet(T,'galleryLime',512),color:0xe2b85f,roughness:.93});
-  plaster.normalScale.setScalar(.47);ageMasonry(plaster,.29);
-  const stone=finish('SANDSTONE_CUT').clone();stone.vertexColors=false;stone.color.setHex(0xebcb86);
-  const pale=stone.clone();pale.color.setHex(0xf1d992);
-  const shade=stone.clone();shade.color.setHex(0xb39560);ageMasonry(shade,.27);
+  const plaster=new T.MeshStandardMaterial({...sharedSet(T,'galleryLime',512),color:0xffcc79,roughness:.93});
+  plaster.normalScale.setScalar(.47);facadeStone(plaster,true);
+  const stone=finish('SANDSTONE_CUT').clone();stone.vertexColors=false;stone.color.setHex(0xffda93);
+  const pale=stone.clone();pale.color.setHex(0xffecb4);
+  const shade=stone.clone();shade.color.setHex(0xbc904e);ageMasonry(shade,.27);
   const foot=finish('SANDSTONE_DARK').clone();foot.vertexColors=false;foot.color.setHex(0xad9a79);
   const rough=(color,n=.86,metalness=0)=>new T.MeshStandardMaterial({color,roughness:n,metalness});
   const tiles=new T.MeshStandardMaterial({map:tileMap(T),roughness:.86,side:T.DoubleSide});
   const altTile=tiles.clone();altTile.color.setHex(0xd8cabc);
-  const kit=architectureKit(T,g,{plaster,stone,pale,shade,foot,tiles,altTile,
-    terra:rough(0x8e4832,.85),iron:rough(0x5f564a,.65,.42),sash:rough(0x777e75,.72),
-    sashEdge:rough(0x9da494,.66),lead:rough(0x828a85,.68),dark:rough(0x302b24),brass:rough(0xaa8450,.57,.54),
-    glass:{material:reflectedGlass(T,0x454e52),cast:false},glass2:{material:reflectedGlass(T,0x373f42),cast:false}});
+  const order=rough(0xffdf9f,.83);
+  ageMasonry(order,.16);
+  const kit=architectureKit(T,g,{order,plaster,stone,pale,shade,foot,tiles,altTile,
+    terra:rough(0x8e4832,.85),iron:rough(0x5f564a,.65,.42),sash:rough(0xadae9c,.72),
+    sashEdge:rough(0xdfdeca,.66),lead:rough(0xb6b8aa,.68),dark:rough(0x302b24),brass:rough(0xaa8450,.57,.54),
+    glass:{material:gardenGlass(T,0x475765),cast:false},glass2:{material:gardenGlass(T,0x303934),cast:false}});
   const {box,quad,triangle}=kit,theCarvings=orangeryCarvings(T,g);
   function frame(a,b){
     const L=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=(b[0]-a[0])/L,uz=(b[1]-a[1])/L;
@@ -99,7 +85,7 @@ export function addOrangery(T,parent,world,finish){
     box('pale',p,(lo+hi)/2-.155,(lo+hi)/2+.155,Y+.098,Y+.177,.084,.164);
   }
   function panes(p,lo,hi,sill,spring,arch,index){
-    const mid=(lo+hi)/2,w=(hi-lo)/2,gap=hi-lo,low=sill+.47,rib=w>.83?.039:.027,
+    const mid=(lo+hi)/2,w=(hi-lo)/2,gap=hi-lo,low=sill+.33,rib=w>.83?.057:.046,
       depth=-.153,glass=index%3===1?'glass2':'glass';
     quadAt(glass,p,lo,hi,low,spring,depth);
     if(arch){
@@ -125,11 +111,23 @@ export function addOrangery(T,parent,world,finish){
       box('dark',p,x-gap*.157,x+gap*.157,sill+.073,low-.071,-.093,-.088);
       box('sashEdge',p,x-gap*.144,x+gap*.144,sill+.083,low-.082,-.087,-.078);
       box('sash',p,x-gap*.121,x+gap*.121,sill+.096,low-.100,-.078,-.071);
-      box('brass',p,mid+s*.074-.012,mid+s*.074+.012,low+.54,low+.646,-.093,-.057);
+
     }
     for(let j=0;j<=8;j++){
       const x=lo+j*gap/8,t=j%4===0?.067:j%2===0?rib:.016;
       box(j%4===0?'sash':'lead',p,x-t/2,x+t/2,sill,spring,-.163,-.104);
+    }
+    // Wide painted rails, narrower glazing bars and recessed ironwork.
+    const transom=arch?spring-.094:spring-.89;
+    for(const [off,t,m] of [[-.065,.028,'dark'],[-.035,.069,'sash'],[.034,.025,'sashEdge']])
+      box(m,p,lo,hi,transom+off,transom+off+t,-.144,-.066);
+    for(const s of [-1,1]){
+      const x=mid+s*.073;
+      box('sashEdge',p,mid+s*.024-.008,mid+s*.024+.008,low,transom-.045,-.104,-.082);
+      for(const h of [.72,2.52,3.58])box('iron',p,mid+s*(w-.036)-.013,mid+s*(w-.036)+.013,h,h+.108,-.106,-.062);
+      box('iron',p,x-.021,x+.021,1.008,1.18,-.116,-.081);
+      box('brass',p,x-.017,x+.017,1.106,1.136,-.082,-.008);
+      box('brass',p,x-.024+(s<0?-.102:0),x+.024+(s>0?.102:0),1.105,1.137,-.009,.019);
     }
     for(let j=0;j<=13;j++){
       const y=low+j*(spring-low)/13,t=j===0||j===13?.049:j===7?.037:.012;
@@ -137,8 +135,8 @@ export function addOrangery(T,parent,world,finish){
     }
   }
   function bay(f,{hero=false,index=0,plain=false}={}){
-    const {L,p}=f,mid=L/2,w=hero?1.085:Math.min(.91,L*.282),lo=mid-w,hi=mid+w;
-    const sill=.124,spring=hero?4.08:3.92,rear=-.29;
+    const {L,p}=f,mid=L/2,w=hero?1.146:Math.min(.835,L*.285),lo=mid-w,hi=mid+w;
+    const sill=.124,spring=hero?3.932:3.76,rear=-.29;
     box('foot',p,0,L,-.068,.10,-.30,.062);
     if(plain){box('plaster',p,0,L,.10,eave,rear,0);return;}
     const liner=hero?0:.043;
@@ -160,15 +158,24 @@ export function addOrangery(T,parent,world,finish){
         box('pale',p,x-.064,x+.064,spring-.029,spring+.046,-.11,.116);
       }
       box('stone',p,mid-.094,mid+.094,spring+w+.016,spring+w+.235,.059,.154);
-      theCarvings.rosette(f,mid,spring+w+.166,.165,1.04);
+      theCarvings.mask(f,mid,spring+w+.136,.17);
     }else{
       box('plaster',p,lo-liner,hi+liner,spring,eave,rear,0);
       // The jamb owns the inside reveal. Stacking its side face directly on
       // the plaster aperture produced the striped overlap at grazing angles.
       for(const [a,b] of [[lo-liner,lo],[hi,hi+liner]])box('shade',p,a,b,.10,spring,rear,.041);
       trimBay(p,lo,hi,sill,spring);
+      box('shade',p,lo-.143,hi+.143,spring+.146,spring+.17,.061,.16);
+      box('pale',p,lo-.156,hi+.156,spring+.168,spring+.212,.088,.183);
+      if(L>2.65){
+        for(const s of [-1,1]){
+          const x=mid+s*(w+.46);
+          box('stone',p,x-.098,x+.098,.106,4.87,-.019,.044);
+          box('pale',p,x-.052,x+.052,.225,4.79,.038,.061);
+        }
+      }
       // Blind fields are flush plaster with layered returns, not attic windows.
-      const d=Math.min(.64,L*.29);
+      const d=Math.min(.74,L*.31);
       box('shade',p,mid-d,mid+d,4.57,5.17,-.018,.026);
       box('stone',p,mid-d-.031,mid+d+.031,4.54,4.62,.026,.086);
       box('pale',p,mid-d-.031,mid+d+.031,5.13,5.208,.026,.104);
@@ -281,6 +288,8 @@ export function addOrangery(T,parent,world,finish){
       box('shade',p,a+.107,b-.107,y+.108,Y-.091,.052,.069);
       box('pale',p,a+.14,b-.14,y+.13,Y-.12,.070,.082);
       box('pale',p,0,L,Y,Y+.109,-.20,.128);
+      box('shade',p,.014,L-.014,h-.216,h-.166,-.017,.09);
+      box('iron',p,0,L,h+.119,h+.147,.092,.216);
       const dentils=Math.round(L/.295);
       for(let j=1;j<dentils;j++){
         const u=L*j/dentils;
@@ -344,12 +353,12 @@ export function addOrangery(T,parent,world,finish){
       for(let j=1;j<5;j++){
         const u=L*(j+.12)/5;
         box('stone',p,u-.206,u+.206,h-.53,h+.036,-.043,.14);
-        theCarvings.paired(f,u,h+.039,.048,1.04);
+        theCarvings.paired(f,u,h+.039,.048,1.35);
       }
     }else if(!main)for(let i=1;i<points.length;i++){
       const f=frame(points[i-1],points[i]),u=f.L*.83,h=eave+attic;
       box('stone',f.p,u-.215,u+.215,h-.47,h+.023,-.062,.116);
-      theCarvings.paired(f,u,h+.018,.029,.98);
+      theCarvings.paired(f,u,h+.018,.029,1.48);
     }
   }
   // Use one surface and continuous tile/ledge coordinates across the entire
@@ -370,12 +379,24 @@ export function addOrangery(T,parent,world,finish){
     box('shade',p,axis-width*.70,axis+width*.70,.335,.758,d+.225,d+.248);
     box('stone',p,axis-width*.64,axis+width*.64,.362,.732,d+.25,d+.267);
     theCarvings.rosette(F,axis,.547,d+.277,wide?1.65:1.18);
-    for(const shift of columns){
-      const u=axis+shift;kit.geometry('stone',geoColumn,matColumn.makeTranslation(...p(u,.925,d)));
-      box('stone',p,u-.190,u+.190,4.966,5.201,d-.196,d+.206);
-      box('pale',p,u-.193,u+.193,5.195,5.265,d-.207,d+.224);
-      for(const v of [-.115,0,.115])theCarvings.rosette(F,u+v,5.034,d+.211,.82);
+    for(const side of [-1,1])for(let i=0;i<4;i++){
+      const X=axis+side*width*(.36+i*.077);
+      bar(p,'pale',X,.452+i*.042,X+.065*side,.537+i*.038,.021,d+.28,.02);
     }
+    for(const shift of columns){
+      const u=axis+shift;kit.geometry('order',geoColumn,matColumn.makeTranslation(...p(u,.925,d)));
+      capital(kit,p,u,4.898,d,.149,'stone','pale','shade');
+      box('stone',p,u-.190,u+.190,5.113,5.201,d-.196,d+.206);
+      box('pale',p,u-.193,u+.193,5.195,5.265,d-.207,d+.224);
+      for(const y of [1.029,1.093,4.843]){
+        const torus=new T.TorusGeometry(y>4?.147:.173,.016,5,20);
+        kit.geometry('pale',torus,matColumn.makeRotationX(Math.PI*.5).setPosition(...p(u,y,d)));torus.dispose();
+      }
+    }
+    for(const [h,t,v,m] of [[5.293,.042,.283,'pale'],[5.383,.053,.31,'pale'],[5.531,.038,.293,'shade'],
+      [5.82,.041,.341,'shade'],[5.86,.062,.358,'pale'],[6.117,.094,.36,'pale'],[6.214,.025,.401,'iron']])
+      box(m,p,axis-width-.096,axis+width+.096,h,h+t,.039,d+v);
+    for(const s of [-1,1])box('order',p,axis+s*width*.77-.028,axis+s*width*.77+.028,5.495,5.831,d+.306,d+.338);
     const H=eave-.17;
     box('shade',p,axis-width-.07,axis+width+.07,5.260,5.429,-.109,d+.27);
     box('stone',p,axis-width-.085,axis+width+.085,5.414,H,-.17,d+.314);
@@ -388,6 +409,7 @@ export function addOrangery(T,parent,world,finish){
   geoColumn.dispose();
   // Sprung, split baroque cornice and the Brandenburg/Prussia cartouche.
   for(const side of [-1,1]){
+    box('stone',p,6+side*1.03-1.026,6+side*1.03+1.026,6.35,6.53,.042,.784);
     const pts=Array.from({length:13},(_,i)=>{
       const t=i/12,x=6+side*(2.14-t*1.63),y=6.48+.79*Math.sin(t*1.28);
       return [x,y];
@@ -399,8 +421,15 @@ export function addOrangery(T,parent,world,finish){
       if(i%2===1)box('stone',p,pts[i][0]-.032,pts[i][0]+.032,pts[i][1]-.082,pts[i][1]-.026,.819,.927);
     }
   }
-  theCarvings.crown(F,6,7.04,.837);
-  for(const u of [1.91,10.13])theCarvings.paired(F,u,eave+attic+.024,.052,1.02);
+  for(let j=0;j<3;j++){
+    const a=2+j*4;
+    for(const [h,t,m] of [[5.512,.062,'shade'],[5.58,.056,'pale'],[5.69,.035,'stone']])
+      box(m,p,a-1.715,a+1.715,h,h+t,-.04,.106);
+  }
+  for(let i=0;i<13;i++)box('pale',p,4.12+i*.305,4.247+i*.305,6.234,6.36,.51,.757);
+  theCarvings.crown(F,6,6.863,.932);
+  facadeArt(T,g,p).arms(6,7.36,1.534,1.65,1.612);
+  for(const u of [1.91,10.13])theCarvings.paired(F,u,eave+attic+.024,.052,1.68);
   for(const u of [-1.05,0,4,8,12,13.07]){
     box('foot',p,u-.83,u+.83,-.035,.066,-.08,.82);
   }

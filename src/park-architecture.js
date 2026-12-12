@@ -1,3 +1,5 @@
+import {universityDetails} from './university-details.js';
+import {gardenGlass,facadeStone} from './garden-facades.js';
 import {architectureKit} from './architecture-kit.js';
 import {ageMasonry,sharedSet} from './surface-detail.js';
 
@@ -31,21 +33,30 @@ export function addParkArchitecture(T,scene,world,finish){
     joint:plain(0x827c6b),shutter:plain(0x49473f),warmFrame:plain(0x645446),copper:plain(0x53716c),dark:plain(0x242c28),
     glass:{material:glass,cast:false},mistGlass:{material:mistGlass,cast:false}
   };
-  const column=new T.CylinderGeometry(.24,.28,1,12);
-  const knob=new T.SphereGeometry(1,10,7);
-  const matrix=new T.Matrix4(),zero=new T.Quaternion();
+
+  const warm=gardenGlass(T,0x514539,true);
+  const ashlar=finish('SANDSTONE').clone();ashlar.color.setHex(0xe4ddca);ashlar.vertexColors=false;
+  facadeStone(ashlar);
+  const brass=plain(0xb89855,.38);brass.metalness=.53;
+  const wood=plain(0x5b4539,.62);Object.assign(wood,sharedSet(T,'fineOak',512));
+  const schist=slate.clone();schist.color.setHex(0xe4f0ff);schist.normalScale.setScalar(.68);
+  const pearl=plain(0xf8e4ba,.32);pearl.emissive.setHex(0xf7cd84);pearl.emissiveIntensity=.44;
+  const campus={pearl,...materials,slate:schist,stone:ashlar,trim:mineral('SANDSTONE_CUT',0xfff1d9,.25),cream:plain(0xe5d6ba),
+    glass:{material:gardenGlass(T,0x374855),cast:false},litPane:{material:warm,cast:false},
+    walnut:wood,sage:plain(0x787e6c,.55),pipe:plain(0x72817b,.52),bronze:plain(0x654b32,.45),gold:brass};
+  const matrix=new T.Matrix4();
   const line=(x,z,angle=0)=>{
     const c=Math.cos(angle),s=Math.sin(angle);
     return (u,y,v)=>[x+c*u-s*v,y,z+s*u+c*v];
   };
-  function building(name,create){
+  function building(name,create,kind=''){
     const g=new T.Group();g.name=name;group.add(g);
-    const kit=architectureKit(T,g,materials),{box,quad,triangle,geometry}=kit;
+    const kit=architectureKit(T,g,kind?campus:materials),{box,quad,triangle,geometry}=kit;
     const bar=(m,p,x,y,xx,yy,width,d0,d1)=>{
       const dx=xx-x,dy=yy-y,L=Math.hypot(dx,dy),c=dx/L,s=dy/L;
       box(m,(u,v,d)=>p(x+u*c-v*s,y+u*s+v*c,d),0,L,-width*.5,width*.5,d0,d1);
     };
-    const mass=(m,geo,p,u,y,d,sx,sy,sz)=>geometry(m,geo,matrix.compose(new T.Vector3(...p(u,y,d)),zero,new T.Vector3(sx,sy,sz)));
+    const geoSite=kind==='geology',details=kind?universityDetails(T,g,kit,bar,geoSite):null;
     function trim(p,l,r,y,d=0){
       box('trim',p,l,r,y-.048,y+.033,d-.11,d+.16);
       box('stone',p,l+.028,r-.028,y-.13,y-.043,d-.13,d+.115);
@@ -59,10 +70,12 @@ export function addParkArchitecture(T,scene,world,finish){
       const l=u-w*.5,r=u+w*.5,y=h-arch,front=.041,d=-.155;
       const solid=(a,b,c,e)=>box('joint',p,a,b,c,e,d-.09,d+.018);
       solid(l-.055,r+.055,b-.028,y+.014);
-      box(door?'shutter':'glass',p,l+.027,r-.027,b+.024,y,d+.013,d+.027);
+      const lit=details&&!door&&Math.sin(p(u,b,0)[2]*2.61+b*8.46)>.68;
+      box(door?'shutter':lit?'litPane':'glass',p,l+.027,r-.027,b+.024,y,d+.013,d+.027);
+      details?.screen(p,u,b,y,w,arch,door,pediment);
       for(const a of [l,r-.048])box(frame,p,a,a+.048,b,y,d+.022,d+.066);
       box(frame,p,u-.022,u+.022,b,y,d+.024,d+.070);
-      for(const Y of door?[b+.21,y-.15]:[b+(y-b)*.505,y-.056]){
+      for(const Y of door?[b+.21,y-.15]:details?[y-.056]:[b+(y-b)*.505,y-.056]){
         box(frame,p,l,r,Y,Y+.040,d+.023,d+.068);
       }
       for(const [a,c] of [[l-.105,l+.008],[r-.008,r+.105]])box('trim',p,a,c,b,y,-.15,front);
@@ -73,7 +86,7 @@ export function addParkArchitecture(T,scene,world,finish){
           const x=at(a,w*.5),xx=at(c,w*.5);
           quad('trim',xx,x,at(a,w*.5+.108,.108),at(c,w*.5+.108,.108),1.1);
           quad('stone',x,xx,at(c,w*.5,0,d+.01),at(a,w*.5,0,d+.01),1.1);
-          triangle('glass',p(u,y,d+.033),at(a,w*.5,0,d+.033),at(c,w*.5,0,d+.033),[.5,0,0,.5,1,.5]);
+          triangle(lit?'litPane':'glass',p(u,y,d+.033),at(a,w*.5,0,d+.033),at(c,w*.5,0,d+.033),[.5,0,0,.5,1,.5]);
         }
         box(frame,p,l,r,y-.025,y+.025,d+.026,d+.075);
         box(frame,p,u-.021,u+.021,y,h,d+.030,d+.075);
@@ -104,6 +117,7 @@ export function addParkArchitecture(T,scene,world,finish){
         if(b>prev&&!door.length)box(face,p,l,r,prev,b,-.255,0);
         for(let i=0;i<count;i++){
           const u=l+(i+.5)*step,d=door.includes(i),ww=step*w*(d?1.045:1),q=ww*.50;
+          if(f.blind===i){box(face,p,l+i*step,l+(i+1)*step,b,close,-.255,0);continue;}
           const low=d?.19:b;
           if(door.length){
             box(face,p,l+i*step,u-q,prev,b,-.25,0);
@@ -156,9 +170,10 @@ export function addParkArchitecture(T,scene,world,finish){
       box(face,p,l,r,prev,h,-.255,0);
       trim(p,l-.16,r+.16,h-.157,.03);
       box('stone',p,l-.22,r+.22,h-.127,h+.012,back-.23,.27);
-      for(const x of [l,r-.21])for(let y=1;y<h-.26;y+=.54){
+      if(!geoSite||capRoof)for(const x of [l,r-.21])for(let y=1;y<h-.26;y+=.54){
         box('trim',p,x,x+.21,y,y+.364,-.064,.092);
       }
+      if(capRoof)details?.edges(p,l,r,h);
       if(collision){
         const corners=[p(l,0,back),p(r,0,back),p(r,0,.16),p(l,0,.16)];
         world.polygon(corners.map(([x,,z])=>[x,z]));
@@ -187,15 +202,15 @@ export function addParkArchitecture(T,scene,world,finish){
         box('base',p,l-i*.15,r+i*.15,-.07,y-i*.115,-.14,.38+i*.31);
       }
     }
-    create({box,quad,triangle,bar,mass,trim,opening,bays,hipped,stair});
+    create({details,geometry,box,quad,triangle,bar,trim,opening,bays,hipped,stair});
     kit.flush(name);
   }
 
   // Garden-side exterior photo: two storeys under a continuous slate
   // mansard, three round-headed portals under a projecting column order.
-  building('Ehemalige Konkordienkirche · GeoZentrum',({box,bar,triangle,quad,mass,trim,bays,stair,hipped,opening})=>{
+  building('Ehemalige Konkordienkirche · GeoZentrum',({details,box,bar,triangle,quad,trim,bays,stair,hipped,opening})=>{
     const core=line(61.5,-49,Math.PI*.5);
-    const wings=[{b:.63,head:2.88,w:.54},{b:4.08,head:6.32,w:.53}];
+    const wings=[{b:.72,head:2.98,w:.49},{b:4.08,head:6.32,w:.48}];
     const h=7.48;
     for(const [x,z,w] of [[72,-30,11.0],[70.7,-67.4,9.2]]){
       const p=line(x,z,Math.PI*.5);
@@ -206,7 +221,7 @@ export function addParkArchitecture(T,scene,world,finish){
       bays(p,{width:10.92,depth:15.5,h,count:4,capRoof:false,floors:wings});
     }
     bays(core,{width:8.16,depth:15.5,h,count:3,capRoof:false,
-      floors:[{b:.39,head:3.34,arch:.77,w:.65,door:[1]},{b:5.88,head:6.55,w:.41}]});
+      floors:[{b:.39,head:3.34,arch:.77,w:.65,door:[1]},{b:5.88,head:6.55,w:.41,blind:1}]});
     const arch=(u,rise,t)=>core(u+.84*Math.cos(t),3.34+rise*Math.sin(t),.385);
     for(const u of [-2.72,0,2.72]){
       for(const x of [u-.83,u+.83])box('trim',core,x-.056,x+.056,.43,3.36,-.069,.385);
@@ -215,49 +230,63 @@ export function addParkArchitecture(T,scene,world,finish){
         const edge=t=>core(u+.959*Math.cos(t),3.34+.891*Math.sin(t),.389);
         quad('trim',arch(u,.774,b),arch(u,.774,a),edge(a),edge(b),1.22);
       }
-      for(const y of [2.44,2.64,2.80,2.94,3.09,3.25]){
+      if(u!==0)for(const y of [2.44,2.64,2.80,2.94,3.09,3.25]){
         box('iron',core,u-.765,u+.765,y,y+.031,-.124,-.078);
       }
     }
-    for(const center of [-4.10,-1.40,1.40,4.10])for(const dx of [-.181,.181]){
-      const u=center+dx;
-      box('base',core,u-.175,u+.175,.17,.70,.158,.62);
-      mass('trim',column,core,u,2.57,.39,.66,3.61,.67);
-      box('trim',core,u-.206,u+.206,4.35,4.55,.12,.674);
-      for(const j of [-1,1])mass('trim',knob,core,u+j*.100,4.43,.603,.052,.084,.053);
-    }
+    details.edges(core,-15,15,h);
+    details.geology(core);
+    world.box(60.96,-56.59,61.37,-54.79);
     box('stone',core,-4.47,4.47,4.53,4.79,-.109,.654);
     trim(core,-4.61,4.61,4.85,.575);
     trim(core,-4.58,4.58,4.98,.53);
     triangle('trim',core(-2.09,5.02,.62),core(2.09,5.02,.62),core(0,5.95,.62),[0,0,2.4,0,1.2,.59]);
-    mass('stone',knob,core,0,5.37,.667,.37,.27,.088);
-    mass('copper',knob,core,0,6.035,.56,.122,.136,.119);
+
     for(const s of [-1,1]){
       const end=2.09*s;
       bar('trim',core,end,5.02,0,5.95,.087,.599,.708);
       const a=core(end,5.02,.645),b=core(0,5.95,.645),c=core(0,6.33,-.057),d=core(end,5.02,-.082);
       if(s>0)quad('copper',a,b,c,d,1.81);else quad('copper',d,c,b,a,1.81);
     }
-    stair(core,-1.13,1.13,.21);
+    stair(core,-1.13,1.13,.235);
     hipped(core,-15.2,15.2,h,3.64,-15.75,.29,2.52,'slate',true);
     for(const u of [-12.04,-8.86,-5.91,-2.96,2.96,5.91,8.86,12.04]){
       box('copper',core,u-.49,u+.49,7.79,9.10,-1.82,-.55);
-      mass('copper',knob,core,u,9.04,-.71,.496,.245,.223);
+      for(const s of [-1,1]){
+        bar('trim',core,u+s*.551,9.095,u,9.391,.079,-.618,-.423);
+        quad('copper',core(u+s*.562,9.131,-.447),core(u,9.445,-.447),core(u,9.445,-2.16),core(u+s*.562,9.131,-2.16));
+      }
+      triangle('copper',core(u-.50,9.08,-.51),core(u+.50,9.08,-.51),core(u,9.37,-.51),[0,0,1,0,.5,1]);
+      box('trim',core,u-.517,u+.517,8.982,9.063,-.581,-.405);
       box('trim',core,u-.335,u+.335,8.056,8.941,-.566,-.513);
       box('glass',core,u-.276,u+.276,8.112,8.889,-.512,-.495);
       for(const f of [u,u-.266,u+.266])box('trim',core,f-.019,f+.019,8.07,8.92,-.501,-.469);
       box('trim',core,u-.31,u+.31,8.51,8.553,-.501,-.468);
     }
-    const end=line(69.25,-33.99,0);
-    for(const u of [-5.15,-1.75,1.65,5.05]){
-      opening((l,y,d)=>end(l,y,d+.19),u,.63,2.88,1.35);
-      opening((l,y,d)=>end(l,y,d+.19),u,4.08,6.32,1.35);
+    for(const s of [-1,1]){
+      const [x,,z]=core(s*2.7,0,.49);
+      world.box(x-.29,z-1.82,x+.29,z+1.82);
+      trim(core,Math.min(s*4.42,s*15),Math.max(s*4.42,s*15),3.49,.018);
+      for(let j=0;j<4;j++){
+        const u=s*(5.445+2.73*j);
+        box('base',core,u-.452,u+.452,.113,.39,.079,.139);
+        box('dark',core,u-.408,u+.408,.147,.359,.137,.148);
+        for(let l=-4;l<=4;l++)box('iron',core,u+l*.086-.009,u+l*.086+.009,.144,.364,.14,.166);
+      }
     }
-  });
+    for(const s of [-1,1]){
+      const end=line(69.25,s>0?-33.99:-64.01,s>0?0:Math.PI);
+      for(const y of [.53,3.49,7.26])trim(end,-7.76,7.76,y,.068);
+      for(const u of [-5.15,-1.75,1.65,5.05]){
+        opening((l,y,d)=>end(l,y,d+.19),u,.72,2.98,1.35);
+        opening((l,y,d)=>end(l,y,d+.19),u,4.08,6.32,1.35);
+      }
+    }
+  },'geology');
 
   // FAU's park-side photograph anchors the rusticated base, giant order,
   // three central arches, side wings and dark mansard with lantern.
-  building('Kollegienhaus · Gartenfassade',({box,mass,trim,bays,hipped,stair})=>{
+  building('Kollegienhaus · Gartenfassade',({details,geometry,box,trim,bays,hipped,stair,opening})=>{
     const floor=[
       {b:.89,head:2.52,w:.55,arch:.64,spring:true},
       {b:4.43,head:6.76,w:.53,pediment:true},
@@ -268,43 +297,48 @@ export function addParkArchitecture(T,scene,world,finish){
       bays(p,{width:w,depth,h,count:n,rise:h>12?3.8:2.45,hip:2.1,mansard:h>12,floors:floor});
       trim(p,-w*.5,w*.5,3.73);trim(p,-w*.5,w*.5,7.42);
       if(h>12)for(const u of [-2.8,2.8]){
-        box('trim',p,u-.52,u+.52,12.77,14.17,-2.62,-.79);
-        box('glass',p,u-.296,u+.296,13.17,13.93,-.798,-.782);
-        box('iron',p,u-.019,u+.019,13.17,13.93,-.78,-.74);
-        hipped(p,u-.59,u+.59,14.16,.48,-2.71,-.69,.12,'slate');
+        box('trim',p,u-.52,u+.52,12.77,14.17,-2.62,-.20);
+        box('glass',p,u-.296,u+.296,13.17,13.93,-.199,-.182);
+        box('iron',p,u-.019,u+.019,13.17,13.93,-.18,-.14);
+        hipped(p,u-.59,u+.59,14.16,.48,-2.71,-.08,.12,'slate');
       }
+    }
+    for(const s of [-1,1]){
+      const end=line(80,s===1?-86.89:-139.46,s===1?0:Math.PI);
+      const q=(u,y,v)=>end(u,y,v+.183);
+      for(let j=-2;j<=2;j++){
+        const u=j*2.9;
+        opening(q,u,.89,3.16,1.49,{arch:.64});
+        opening(q,u,4.43,6.76,1.53,{pediment:true});
+        opening(q,u,8.05,9.84,1.48);
+      }
+      for(const y of [.56,3.73,7.42,11.31,12.41])trim(end,-8.09,8.09,y,.127);
     }
     const p=line(70.2,-112.88,Math.PI*.5),w=11.9;
     bays(p,{width:w,depth:18.5,h:13.74,count:5,rise:4.1,hip:1.95,mansard:true,
       floors:[{...floor[0],door:[1,2,3]},floor[1],{...floor[2],arch:.14},
-        {b:11.61,head:12.51,w:.53}]});
+        {b:11.61,head:12.51,w:.53,blind:2}]});
     trim(p,-6.08,6.08,3.78,.14);trim(p,-6.12,6.12,10.58,.12);
-    for(let i=0;i<6;i++){
-      const x=-5.75+i*2.30;
-      box('base',p,x-.29,x+.29,3.83,4.30,-.10,.42);
-      mass('trim',column,p,x,7.35,.275,1,6.17,1);
-      box('trim',p,x-.34,x+.34,10.40,10.61,-.11,.51);
-      box('stone',p,x-.27,x+.27,10.25,10.40,-.07,.46);
-      for(const dx of [-.14,.14])mass('trim',knob,p,x+dx,10.31,.43,.065,.092,.089);
-    }
-    for(let i=1;i<27;i++){
-      const x=-5.76+i*.427;
-      mass('trim',knob,p,x,4.10,.432,.072,.213,.092);
+    details.college(p);
+    world.box(67.72,-118.58,68.48,-116.52);
+    for(const s of [-1,1]){
+      const [x,,z]=p(s*4.616,0,1.32);world.box(x-.28,z-.91,x+.28,z+.91);
     }
     box('trim',p,-5.96,5.96,4.29,4.385,.28,.55);
     stair(p,-4.24,4.24);
     for(const u of [-3.3,3.3]){
-      box('stone',p,u-.37,u+.37,14.60,15.47,-2.74,-1.12);
-      mass('trim',knob,p,u,15.01,-1.11,.49,.56,.18);
-      mass('glass',knob,p,u,15.02,-.943,.284,.374,.062);
+      box('stone',p,u-.319,u+.319,14.28,15.15,-2.74,-.64);
+      box('trim',p,u-.345,u+.345,14.24,14.33,-2.12,-.521);
+      for(const [m,R,t,d] of [['stone',.425,.089,-.56],['cream',.358,.041,-.492],['iron',.291,.048,-.471]]){
+        const ring=new T.TorusGeometry(R,t,8,32);
+        matrix.makeRotationY(-Math.PI*.5).setPosition(...p(u,14.793,d));
+        geometry(m,ring,matrix);ring.dispose();
+      }
+      const pane=new T.CircleGeometry(.298,32);
+      matrix.makeRotationY(-Math.PI*.5).setPosition(...p(u,14.793,-.502));
+      geometry('glass',pane,matrix);pane.dispose();
     }
-    box('trim',p,-1.24,1.24,16.45,18.60,-9.72,-7.47);
-    for(const u of [-.71,.71])box('dark',p,u-.26,u+.26,17.57,18.47,-7.474,-7.466);
-    trim(p,-1.28,1.28,18.62,-7.58);
-    hipped(p,-1.41,1.41,18.64,1.62,-9.88,-7.29,1.33,'slate',true);
-    mass('iron',knob,p,0,20.35,-8.54,.14,.24,.14);
-    box('iron',p,-.026,.026,20.38,20.98,-8.59,-8.49);
-  });
+  },'college');
 
   // At the south end of Krankenhausstraße the pavilion group reads above
   // the park's wall. Only its public exterior and roofline are represented.
@@ -352,5 +386,5 @@ export function addParkArchitecture(T,scene,world,finish){
       box('iron',p,l-.04,r+.04,high-.032,high+.043,ridge-.045,ridge+.045);
     }
   });
-  column.dispose();knob.dispose();
+  return warm;
 }

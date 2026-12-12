@@ -181,6 +181,7 @@ async function start(){
  const lighting=makeLighting(T,r,s,world,floorHeight);
  lighting.setShadowSize(GRAPHICS[quality].shadow);
  lighting.registerWindows(perimeter.windows);
+ lighting.registerWindows(garden.universityLight);
  const audio=makeAudio(()=>{
    c.updateWorldMatrix(true,false);const e=c.matrixWorld.elements;
    return {x:e[12],y:e[13],z:e[14],rightX:e[0],rightZ:e[2]};

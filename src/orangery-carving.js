@@ -2,11 +2,16 @@ import {sculptKit,head} from './pauli-sculpt.js';
 
 // Hand-built sandstone reliefs. All repeated roof ornaments share one
 // geometry batch per finish, including their rear and side silhouettes.
-export function orangeryCarvings(T,parent){
+export function orangeryCarvings(T,parent,college=false){
   const k=sculptKit(T,true),{place,relief,loft,lathe,oval,curve,box}=k;
   const surface=(color,roughness=.92)=>new T.MeshStandardMaterial({color,roughness});
   const mats={cut:surface(0xd2b67d),shadow:surface(0xa58d60),high:surface(0xdfc58e),
     chalk:surface(0xdfd4bf),red:surface(0x942f24),black:surface(0x282923),gold:surface(0xb38e49)};
+  if(college){
+    mats.cut.color.setHex(0xb9afa1);mats.high.color.setHex(0xdacdb6);mats.shadow.color.setHex(0x877b69);
+  }else{
+    mats.cut.color.setHex(0xeec47d);mats.high.color.setHex(0xffdf9e);
+  }
   const colors={body:'cut',stone:'high'},stone=colors.body,high=colors.stone;
   const map=(f,u,y,d,size,fn)=>{
     const [x,Y,z]=f.p(u,y,d),[X,,Z]=f.p(u,y,d+1);
@@ -62,6 +67,11 @@ export function orangeryCarvings(T,parent){
       [.39,.117,.097,.006,.12],[.54,.127,.101,-.016,.10],[.66,.101,.081,-.023,.075],
       [.78,.118,.091,-.023,.07],[.85,.051,.051,-.019,.02]],{n:32,lobes:7,
       warp(p,a,j){p[0]+=Math.sin(j*.48+a)*.026;p[1]+=Math.sin(a+j*.41)*.020;}});
+    for(let j=-2;j<=2;j++){
+      const dx=j*.058;
+      curve(j%2?high:stone,[[dx*.61,.591,.11],[dx*.87+s*.025,.441,.112],[dx+.022,.183,.143],
+        [dx*1.35,.025,.171-Math.abs(dx)*.40]],[.018,.032,.029,.034],18,8);
+    }
     oval(stone,.04,.045,.125,.068,.046,.111,.11,-.28);
     oval(stone,0,.84,-.007,.046,.069,.041);
     place(0,.876,-.005,s*.24,.77,()=>head(k,high,stone,i%2));
@@ -102,10 +112,30 @@ export function orangeryCarvings(T,parent){
   }
   return {
     paired,corner(f,u,y,d,s,angle=0){map(f,u,y,d,s,()=>place(0,0,0,angle,1,eagle));},
-    season(f,u,y,d,i){map(f,u,y,d,1.20,()=>statue(i));},
-    crown(f,u,y,d){
-      map(f,u,y,d,1.62,()=>{
+    season(f,u,y,d,i){map(f,u,y,d,college?1.69:1.26,()=>{
+      place(0,0,0,college?.20*Math.sin(i*3.54):0,1,()=>statue(i));
+      if(college){
+        const s=i%2?1:-1;
+        if(i%3===0)box(stone,s*.168,.508,.116,.16,.28,.069,.17,.22,s*.15);
+        else if(i%3===1)curve(high,[[s*.212,.042,.144],[s*.191,.76,.177],[s*.212,.993,.144]],.029,9);
+        else oval(high,s*.121,.67,.193,.112,.112,.112);
+      }
+    });},
+    mask(f,u,y,d){
+      map(f,u,y,d,1.13,()=>{
+        place(0,-.139,.035,0,1.04,()=>head(k,high,stone,1));
         for(const s of [-1,1]){
+          for(let j=0;j<4;j++)oval(stone,s*(.092+.021*j),.051+.048*j,.048,.045,.089,.057,0,0,-s*.64);
+          curve(high,[[0,-.073,.021],[s*.149,-.208,.066],[s*.183,-.146,.089],[s*.133,-.124,.068]],.029,10);
+        }
+      });
+    },
+    crown(f,u,y,d){
+      map(f,u,y,d,1.79,()=>{
+        for(const s of [-1,1]){
+          curve('chalk',[[0,-.256,.132],[s*.241,-.102,.111],[s*.308,.213,.113],[s*.272,.539,.183]],[.071,.102,.127,.089],22,10);
+          curve('gold',[[0,-.267,.221],[s*.245,-.10,.225],[s*.342,.113,.242],[s*.357,.564,.239]],.029,23,7);
+          for(let j=0;j<5;j++)oval('gold',s*(.026+j*.042),-.145+j*.018,.229,.024,.051,.030,0,0,-s*.58);
           place(s*.37,-.08,-.022,s*.11,1,()=>reclining(s,s>0));
           place(s*.173,.205,.128,0,1,()=>shield(s>0?'red':'black'));
           place(s*.12,.19,.136,s*.19,.77,()=>leaves(s,6));
@@ -130,7 +160,7 @@ export function orangeryCarvings(T,parent){
     vase(f,u,y,d,s){map(f,u,y,d,s,urn);},
     finish(){
       const count=parent.children.length;k.finish(parent,mats);
-      for(const mesh of parent.children.slice(count))mesh.name='Orangerie · Sandsteinschmuck · '+mesh.name.split(' · ').at(-1);
+      for(const mesh of parent.children.slice(count))mesh.name=(college?'Kollegienhaus':'Orangerie')+' · Sandsteinschmuck · '+mesh.name.split(' · ').at(-1);
     }
   };
 }

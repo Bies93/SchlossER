@@ -1,4 +1,5 @@
 import {BENCH_SITES, LAMP_SITES, PARK_FLOOR, PERIMETER, distanceToPerimeter, insidePerimeter} from './world-layout.js';
+import {palmSites,summerPalms} from './garden-facades.js';
 import {addOrangery} from './orangery.js';
 import {gardenMaterials} from './surface-detail.js';
 import {addBenches} from './garden-assets.js';
@@ -47,10 +48,11 @@ export function addGarden(T, scene, world, finish) {
   }
   const noBergProps=(x,z,pad=0)=>Math.hypot(x-BERG_POOL.x,z-BERG_POOL.z)<3.2+pad||
     Math.hypot(x-WEATHER_ZERO.x,z-WEATHER_ZERO.z)<1.0+pad;
-  const beds=planBeds(layout,network,(x,z)=>!noBergProps(x,z,1)&&insidePerimeter(x,z)&&!parkFacadeClearance(x,z,1.03)&&
+  const nearPalm=(x,z,r)=>palmSites.some(([a,b])=>(x-a)**2+(z-b)**2<r*r);
+  const beds=planBeds(layout,network,(x,z)=>!nearPalm(x,z,1)&&!noBergProps(x,z,1)&&insidePerimeter(x,z)&&!parkFacadeClearance(x,z,1.03)&&
     Math.hypot(Math.max(0,Math.abs(x)-4.75),z+47)>10.40);
   function tree(x,z,h,species,hero,mapped=false,infill=false,tone){
-    if(!orangeryTreeClear(x,z,h)||noBergProps(x,z,1.1)||festivalClear(x,z,3.7)||greyLaneClear(x,z,1.5))return;
+    if(nearPalm(x,z,3.8)||!orangeryTreeClear(x,z,h)||noBergProps(x,z,1.1)||festivalClear(x,z,3.7)||greyLaneClear(x,z,1.5))return;
     if(z>-18||(!mapped&&x<-21&&z>-88)||parkFacadeClearance(x,z,2)||monumentClear(x,z,1.3))return;
     if(!insidePerimeter(x,z)||distanceToPerimeter(x,z)<(infill?1.78:3.50)||network.edge(x,z)<1.23||beds.atBed(x,z,.25))return;
     if(!mapped&&Math.abs(x)<23&&z>-78)return;
@@ -150,7 +152,7 @@ export function addGarden(T, scene, world, finish) {
   wcLink.name='Seitlicher Weg zum WC';wcLink.receiveShadow=true;group.add(wcLink);floors.push(wcLink);
   const plants=plantGarden(T,group,world,[...sites,...PLAZA_TREES],(x,z)=>{
     const puddle=((x-BERG_POOL.x)/(BERG_POOL.rx+.24))**2+((z-BERG_POOL.z)/(BERG_POOL.rz+.24))**2;
-    if(onDeck(x,z))return 0;
+    if(onDeck(x,z)||nearPalm(x,z,.56))return 0;
     if(puddle<1||Math.hypot(x-WEATHER_ZERO.x,z-WEATHER_ZERO.z)<.76)return 0;
     if(z>-17.35||!insidePerimeter(x,z)||parkFacadeClearance(x,z,.5)||
        x< -47.9&&x<orangeFront(z)+.39)return 0;
@@ -170,11 +172,12 @@ export function addGarden(T, scene, world, finish) {
     !chapterContains(CHAPTER_CUT,x,z,.35)&&!monumentClear(x,z,.20)&&!parkFacadeClearance(x,z,.15));
   const bench=addBenches(T,group,world,terrain.height);
   const orangery=addOrangery(T,group,world,finish);
-  addParkArchitecture(T,group,world,finish);
+  const universityLight=addParkArchitecture(T,group,world,finish);
+  summerPalms(T,group,world,terrain.height);
   addParkMonuments(T,group,world,terrain.height,finish);
   const festival=addParkFestival(T,scene,world,terrain.height),deck=festivalDeck(terrain.height);
   return {
-    floors,bench,benchCover,orangery,festival, heightAt:(x,z)=>onDeck(x,z)?deck:z<=-17&&insidePerimeter(x,z)?terrain.height(x,z):null,
+    floors,bench,benchCover,orangery,festival,universityLight, heightAt:(x,z)=>onDeck(x,z)?deck:z<=-17&&insidePerimeter(x,z)?terrain.height(x,z):null,
     surfaceAt:(x,z)=>onDeck(x,z)?'hall':z<=-17&&insidePerimeter(x,z)?(network.edge(x,z)<.17?'gravel':'lawn'):approaches.surfaceAt(x,z),
     update:(position,time,quality)=>{plants(position,time,quality);flowers(position,quality);verge(position)}
   };
