@@ -1,6 +1,7 @@
 import {makeEquipment} from './ego-gear.js';
 import {gripHands} from './ego-hands.js';
-import {coatSleeve,weaponSwatch} from './weapon-finishes.js';
+import {tailoredSleeve,tailoredCuff} from './ego-tailoring.js';
+import {weaponSwatch} from './weapon-finishes.js';
 
 // Art direction for first-person animation only. Keep camera handling
 // independent of combat balance, NPCs and projectile timing.
@@ -30,10 +31,10 @@ export const EQUIPMENT=[
 
 export function egoAssets(T){
   const m=(color,roughness=.70,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
-  const cloth=weaponSwatch(T,'twill'),sleeve=new T.MeshStandardMaterial({color:0x4c5149,roughness:.99,...cloth}),
+  const cloth=weaponSwatch(T,'twill'),sleeve=new T.MeshStandardMaterial({color:0x51564a,vertexColors:true,roughness:.94,...cloth}),
     cuff=new T.MeshStandardMaterial({color:0x393e36,roughness:.97,...cloth});
   sleeve.normalScale.setScalar(.87);cuff.normalScale.setScalar(.71);
-  const cap=coatSleeve(T);
+  const cap=tailoredSleeve(T);
   const punchSleeve=cap.clone(),pos=punchSleeve.attributes.position;
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),f=(y+1)*.5;
@@ -43,8 +44,7 @@ export function egoAssets(T){
       z*(belly+fold+.06*Math.sin(f*Math.PI))-.043*Math.sin(f*Math.PI*1.2));
   }
   punchSleeve.computeVertexNormals();
-  const punchCuff=new T.LatheGeometry([[.44,-.50],[.49,-.44],[.51,-.30],[.49,.32],[.52,.40],[.49,.49],
-    [.43,.49],[.405,.42],[.405,-.40],[.44,-.50]].map(([r,y])=>new T.Vector2(r,y)),24);
+  const punchCuff=tailoredCuff(T);
   const hands=gripHands(T,[...EQUIPMENT,{kind:'fist',fore:[0,0,0],grip:[0,0,0]}]),fists=hands.pop();
   return {...makeEquipment(T,EQUIPMENT),hands,fists,materials:{frame:m(0x272f33,.73,.19),sleeve,cuff},
     geometry:{cap,punchSleeve,punchCuff}};

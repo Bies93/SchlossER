@@ -391,15 +391,16 @@ function pistolShelf(fit){
 }
 
 function roomMarker(fit,tile,front){
-  const {box,plate,put}=fit,wall=WINGS.partition+(front===1?.28:0),x=wall+front*.064,y=2.05,z=2.68;
+  const {box,plate,put}=fit,wall=WINGS.partition+(front===1?.28:0),x=wall+front*.187,y=2.05,z=2.79;
   const F=(a,b)=>[Math.min(wall+front*a,wall+front*b),Math.max(wall+front*a,wall+front*b)];
+  box('walnut',...F(.034,.158),y-.195,y+.194,z-.736,z+.736);
   box('ebony',...F(-.004,.034),y-.252,y+.251,z-.824,z+.824);
-  box('walnut',...F(.034,.057),y-.234,y+.233,z-.802,z+.803);
+  box('walnut',...F(.158,.18),y-.234,y+.233,z-.802,z+.803);
   for(const side of [-1,1]){
     const b=y+side*.220;
-    box('polishedTrim',...F(.057,.067),b-.006,b+.006,z-.779,z+.779);
+    box('polishedTrim',...F(.18,.19),b-.006,b+.006,z-.779,z+.779);
     const d=z+side*.773;
-    box('polishedTrim',...F(.056,.067),y-.211,y+.211,d-.006,d+.006);
+    box('polishedTrim',...F(.179,.19),y-.211,y+.211,d-.006,d+.006);
     for(const t of [-.213,.213])put('decorCopper','cylinder',x+front*.004,y+t,d,.013,.013,.013,0,0,piOverTwo);
   }
   plate(tile,(u,v)=>[x+front*.0005,y+v*.202,z-front*u*.751]);
@@ -409,12 +410,12 @@ const piOverTwo=Math.PI/2;
 export function furnishSouthGallery(T,root,world,common,poster){
   const entry=new T.Group(),rear=new T.Group();
   entry.name='Südflügel · Auftakt';rear.name='Südflügel · Kabinett der Sammlungen';root.add(entry,rear);
-  const oak=sharedSet(T,'fineOak',256),stone=sharedSet(T,'galleryStone',256),fibres=sharedSet(T,'canvas',128),
+  const oak=sharedSet(T,'fineOak',512),stone=sharedSet(T,'galleryStone',512),fibres=sharedSet(T,'canvas',256),
     metal=sharedSet(T,'cutMetal',128),rock=sharedSet(T,'bedrock',256);
   const std=(color,roughness=.72,metalness=0,detail={},strength=.36)=>
     new T.MeshStandardMaterial({color,roughness,metalness,...detail,normalScale:new T.Vector2(strength,strength)});
   const materials={
-    walnut:std(0x8d674e,.67,0,oak,.65),walnutEdge:std(0xa67c5b,.60,0,oak,.47),walnutInset:std(0xaf825d,.72,0,oak,.48),
+    walnut:std(0x754533,.54,0,oak,.65),walnutEdge:std(0xa67c5b,.60,0,oak,.47),walnutInset:std(0x996c4b,.60,0,oak,.48),
     woodInlay:std(0xc9a774,.71,0,oak,.19),ebony:std(0x56504b,.81,0,oak,.29),labelWood:std(0xab7d55,.74,0,oak),
     edgeBrass:std(0xb78c55,.61,.52,metal,.25),gold:std(0xcf9f57,.49,.59,metal,.21),brassPlate:std(0xbda279,.58,.63,metal,.26),
     mountStone:std(0xc9bba1,.88,0,stone),limestone:common.galleryBand,galleryCut:common.galleryCut,
@@ -426,7 +427,7 @@ export function furnishSouthGallery(T,root,world,common,poster){
     rock:std(0x83786d,.91,0,rock,.53),rockFlake:std(0xa49b8a,.89,0,rock,.42),
     quartz:std(0xccbeb0,.31,.11),amethyst:std(0x947ca3,.34,.22),pyrite:std(0xb5a065,.42,.66),
     smoke:std(0x88705d,.43,.22),ruby:std(0xb65c50,.30,.21),jade:std(0x688b7b,.36,.25),
-    displayGlass:{material:new T.MeshStandardMaterial({color:0xc4e2df,opacity:.072,roughness:.20,metalness:.28,
+    displayGlass:{material:new T.MeshStandardMaterial({color:0xc4e2df,opacity:.135,roughness:.135,metalness:.28,
       transparent:true,depthWrite:false,envMapIntensity:.82}),cast:false},
     lamp:common.flame,label:signage(T),...galleryObjectMaterials(T,std)
   };

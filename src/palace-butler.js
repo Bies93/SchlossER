@@ -1,3 +1,4 @@
+import {tailorButler} from './butler-tailoring.js';
 import {createHuman} from './human-character.js';
 import {HALL} from './palace-openings.js';
 
@@ -11,6 +12,7 @@ export function contactShadow(T,room,x,y,z,w=.80,d=.67){
 
 export function palaceButler(T,room,world){
   const npc=createHuman(T,'niklas'),{actor}=npc;
+  tailorButler(T,npc);
   actor.name='Niklas · Schlossbutler';room.add(actor);
   const shadow=contactShadow(T,room,0,HALL.floor+.008,0),R=.58,L=7.44,X=1.31,
     length=4*L+2*Math.PI*R,arc=Math.PI*R,point={},ahead={};
@@ -26,7 +28,7 @@ export function palaceButler(T,room,world){
     }
     return out;
   }
-  let distance=10.1,t=0,speed=1.10,look=0,acc=0,standing=0,listening=false,speech=0,turn=0;
+  let distance=10.1,t=0,speed=1.10,look=0,acc=0,standing=0,listening=false,speech=0,turn=0,gesture=0,attention=0;
   npc.npcInfo.listen=on=>{listening=on;};
   npc.npcInfo.speak=(seconds=2.15)=>{speech=seconds;};
   track(distance,point);
@@ -53,7 +55,7 @@ export function palaceButler(T,room,world){
     }
     if(inCombat)restorePatrol();
     if(!npc.controllable()||!dt||p.y<-.85||Math.abs(p.x)>15||Math.abs(p.z)>22)return false;
-    acc+=dt;if(acc<1/30)return false;
+    acc+=dt;if(acc<(here(p)?1/60:1/30))return false;
     const s=acc;acc=0;t+=s;speech=Math.max(0,speech-s);
     const engaged=listening||speech>0;
     track(distance+.57,ahead);
@@ -74,8 +76,12 @@ export function palaceButler(T,room,world){
     collision.ux=Math.cos(heading);collision.uz=-Math.sin(heading);
     actor.position.set(collision.x,floor,collision.z);actor.rotation.y=heading;
     shadow.position.x=collision.x;shadow.position.z=collision.z;shadow.rotation.y=heading;
-    const mouth=speech>0?Math.min(1,speech/.15)*(.22+.23*Math.abs(Math.sin(t*14.7))):0;
-    npc.walk(t,distance,track,HALL.floor,look,standing,mouth);
+    const speechLevel=Math.min(1,speech/.18);
+    attention+=((engaged?1:0)-attention)*(1-Math.exp(-s*4));
+    gesture+=(speechLevel-gesture)*(1-Math.exp(-s*5.7));
+    const mouth=speechLevel*(.08+.28*Math.abs(Math.sin(t*12.7))+.13*Math.sin(t*21.6))*(.77+.22*Math.sin(t*5));
+    const nod=attention*(.03+.048*Math.sin(t*3.2))+gesture*.037*Math.sin(t*5.8);
+    npc.walk(t,distance,track,HALL.floor,look,standing,mouth,gesture,attention,nod);
     return true;
   }
   return {update,restorePatrol,rig:npc,attachDefense(controller){defense=controller;}};

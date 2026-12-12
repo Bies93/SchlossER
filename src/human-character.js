@@ -163,8 +163,14 @@ function personalize(T,lib,id,base,eyeY){
         ${formal?`
           float shade=dot(diffuseColor.rgb,vec3(.213,.715,.072));
           float bib=smoothstep(.39,.73,shade)*(1.-smoothstep(.020,.123,abs(castP.x)))*smoothstep(1.26,1.39,castP.y)*step(.08,castP.z);
-          diffuseColor.rgb=mix(vec3(${id==='niklas'?'.122,.142,.160':'.019,.016,.022'})*(.57+1.80*shade),
-                            vec3(${id==='niklas'?'.64,.61,.53':'.041,.034,.045'})*(.65+shade*.25),bib);
+          diffuseColor.rgb=mix(vec3(${id==='niklas'?'.042,.061,.084':'.019,.016,.022'})*(.57+1.80*shade),
+                            vec3(${id==='niklas'?'.78,.72,.62':'.041,.034,.045'})*(.65+shade*.25),bib);
+        `:''}
+        ${cloth&&id==='niklas'?`
+          float shirt=(1.-smoothstep(.0,.006,abs(castP.x)-.28*(castP.y-1.234)))*step(.108,castP.z);
+          float thread=sin(castP.x*1090.+castP.y*470.)*sin(castP.y*1230.);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.72,.68,.59)*(.78+.36*shade),shirt);
+          diffuseColor.rgb*=1.+.069*thread*(1.-smoothstep(.001,.006,castD));
         `:''}
         ${staff?`
           float labShade=dot(diffuseColor.rgb,vec3(.213,.715,.072));
@@ -487,12 +493,13 @@ export function createHuman(T,id='base'){
   }
   const groundedY=y=>y+.003-(proto.userData.soleY??0)*size;
   const anchorA={},anchorB={},ankleGoal=V();
-  function walk(t,distance,route,floorY,look,stopBlend,talk=0){
+  function walk(t,distance,route,floorY,look,stopBlend,talk=0,gesture=0,attention=0,nod=0){
     // Ground anchors are sampled on the actual route, including the curves.
     const L=1.04,motion=1-stopBlend,phase=distance/L,w=phase*tau;
-    const drop=.028+.013*cos(2*w)*motion;
-    torso(sin(w)*.023*motion,-drop,0,.018+.023*motion,sin(w)*.115*motion,
-      -.038*sin(w)*motion,t,look,0);
+    const idle=id==='niklas'?stopBlend:0,weight=idle*sin(t*1.27),breath=idle*sin(t*2.35);
+    const drop=.028+.013*cos(2*w)*motion-.003*breath;
+    torso(sin(w)*.023*motion+.012*weight,-drop,0,.018+.023*motion+.013*breath+.028*attention,
+      sin(w)*.115*motion+.046*weight+look*.16*idle,-.038*sin(w)*motion+.014*weight,t,look,nod);
     for(const [j,s] of ['l','r'].entries()){
       const sign=j===0?1:-1,ankle=read('foot_'+s),f=frac(phase+j*.5),
         a=(Math.floor(phase+j*.5)+.29-j*.5)*L,u=clamp((f-.59)/.41),
@@ -506,10 +513,16 @@ export function createHuman(T,id='base'){
       solve(LIMB[s].leg,mix(ankle.x*.86,ankleGoal.x,motion),ankleGoal.y,mix(ankle.z,ankleGoal.z,motion),sign*.15,0,1);
       const footYaw=anchorA.yaw+yawDelta*blend-actor.rotation.y;
       foot('foot_'+s,-sin(tau*u)*.133*motion,Math.atan2(sin(footYaw),cos(footYaw))*motion);
-      solve(LIMB[s].arm,sign*(.208+.018*motion),hipsY-.160+motion*.036*Math.abs(sin(w)),.024-.113*sign*sin(w)*motion,sign*.65,-.45,-.72);
-      if(id==='niklas')neutralHand(s);else curl(s,.36);
+      const liftArm=idle*(s==='r'?gesture*(.83+.14*sin(t*4.2)):attention*.25);
+      solve(LIMB[s].arm,sign*(.208+.018*motion+.056*liftArm),hipsY-.160+motion*.036*Math.abs(sin(w))+.36*liftArm,
+        .024-.113*sign*sin(w)*motion+.35*liftArm+.016*weight,sign*.65,-.45,-.72);
+      if(id==='niklas'){
+        neutralHand(s);
+        rot('hand_'+s,.025+.31*liftArm,sign*(.055+.24*liftArm),sign*(.045+.19*liftArm));
+        curl(s,.34+.04*sin(w)*motion-.23*liftArm);
+      }else curl(s,.36);
     }
-    face(t,2.34,talk,0,.05,look);
+    face(t,2.34,talk,.06*gesture,.05+.18*attention,look);
   }
   function run(t,distance,route,floorY,speed){
     // A shorter contact than a walk, plus a brief flight phase. The support

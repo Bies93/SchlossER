@@ -1,7 +1,7 @@
 import {architectureKit} from './architecture-kit.js';
 import {labLower} from './lab-layout.js';
 import {HALL} from './palace-openings.js';
-import {randomSource} from './surface-detail.js';
+import {randomSource,sharedSet} from './surface-detail.js';
 
 // North wing convention: u along the wing, d across it. The main axis
 // (d=0) and the far aisle that leads around the stair enclosure stay clear.
@@ -226,7 +226,7 @@ function studyRoom({box,put,rod,block,writing}){
 export function furnishNorthLibrary(T,root,world,base){
   const front=new T.Group(),study=new T.Group();
   front.name='Nordflügel · Leseraum und Ausleihe';study.name='Nordflügel · Studiensammlung';root.add(front,study);
-  const std=(color,roughness=.82)=>new T.MeshStandardMaterial({color,roughness});
+  const std=(color,roughness=.82)=>new T.MeshStandardMaterial({color,roughness,...sharedSet(T,'canvas',256),normalScale:new T.Vector2(.29,.29)});
   const recolor=(m,color)=>{const a=m.clone();a.color.setHex(color);return a;};
   const finishes={...base,walnut:recolor(base.darkWood,0x664936),chestnut:recolor(base.wood,0xa78361),
     ink:std(0x282a2c,.41),leather:std(0x3f5248,.73),upholstery:std(0x526457),page:std(0xd1bd93),

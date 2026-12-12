@@ -13,37 +13,44 @@ import {cofferedWing,wingCeilingMaterials,wingLampStations,wingLampMount} from '
 
 const Y=HALL.floor,{z:Z,outer,ceiling,partition}=WINGS;
 
-export function addPalaceWings(T,root,world,common,poster,seal){
+export function addPalaceWings(T,root,world,common,poster,seal,craft){
   const group=new T.Group();group.name='Schloss · Galerie und Lesesaal';root.add(group);
   const std=(color,roughness=.92,extra={})=>new T.MeshStandardMaterial({color,roughness,...extra});
   const copy=(mat,color)=>{const m=mat.clone();m.color.setHex(color);m.vertexColors=false;return m;};
   // Opaque glazing: the interpreted rooms don't line up one-to-one with the
   // exterior bays. Use a soft sky reflection rather than an invented view.
-  const paneData=new Uint8Array(64*64*4);
-  for(let y=0;y<64;y++)for(let x=0;x<64;x++){
-    const sky=(y/63)**1.24,glint=Math.exp(-(((x-40+y*.25)/16)**2)),tone=19*sky+33*sky*glint;
-    paneData.set([40+tone*.72,51+tone,62+tone*1.12,255],(y*64+x)*4);
+  const pane=document.createElement('canvas');pane.width=256;pane.height=384;
+  const g=pane.getContext('2d'),rand=randomSource(7193);
+  const sky=g.createLinearGradient(0,0,0,384);
+  sky.addColorStop(0,'#83adc7');sky.addColorStop(.52,'#e6d3ac');sky.addColorStop(1,'#667575');
+  g.fillStyle=sky;g.fillRect(0,0,256,384);
+  g.filter='blur(5px)';
+  for(let i=0;i<350;i++){
+    const x=rand()*256,y=110+rand()*300+65*Math.sin(x*.018);
+    g.fillStyle=i%3?'#3b534c6e':'#727f536e';
+    g.beginPath();g.arc(x,y,rand()*33+7,0,Math.PI*2);g.fill();
   }
-  const paneMap=new T.DataTexture(paneData,64,64);paneMap.colorSpace=T.SRGBColorSpace;paneMap.needsUpdate=true;
-  paneMap.minFilter=T.LinearFilter;paneMap.magFilter=T.LinearFilter;
-  const oak=sharedSet(T,'fineOak',256),plaster=sharedSet(T,'plaster',256);
+  g.filter='none';
+  for(let i=0;i<120;i++){g.fillStyle='#fffee50a';g.fillRect(rand()*256,rand()*384,1+rand()*3,rand()*91);}
+  const paneMap=new T.CanvasTexture(pane);paneMap.colorSpace=T.SRGBColorSpace;
+  const oak=sharedSet(T,'fineOak',512),plaster=sharedSet(T,'plaster',256);
   const uphillOak=Object.fromEntries(Object.entries(oak).map(([id,tex])=>{
     const grain=tex.clone();grain.rotation=Math.PI*.5;grain.center.set(.5,.5);grain.needsUpdate=true;return [id,grain];
   }));
   const materials={
     limewash:common.limewash,cut:common.cut,limestone:common.limestone,
     northLime:std(0xd9d1bd,.98,{...plaster,normalScale:new T.Vector2(.25,.25)}),
-    roof:std(0xe8dfd1,.98,{...plaster,normalScale:new T.Vector2(.19,.19)}),red:std(0x946855,.91),blue:std(0x708181,.92),
-    darkWood:copy(common.oak,0x765746),wood:copy(common.oak,0xb29070),panel:copy(common.oak,0x9e7d63),
-    rackOak:std(0xc4a27d,.77,{...oak,normalScale:new T.Vector2(.34,.34)}),
-    rackEdge:std(0xe0c4a0,.72,{...oak,normalScale:new T.Vector2(.33,.33)}),
-    rackPost:std(0xc4a27d,.77,{...uphillOak,normalScale:new T.Vector2(.23,.23)}),
-    rackPostEdge:std(0xe0c4a0,.74,{...uphillOak,normalScale:new T.Vector2(.23,.23)}),
+    roof:std(0xe8dfd1,.98,{...plaster,normalScale:new T.Vector2(.19,.19)}),red:std(0x946855,.91),blue:std(0x456462,.91,sharedSet(T,'canvas',256)),
+    darkWood:std(0x613e30,.61,oak),wood:std(0xad7954,.64,oak),panel:std(0x986445,.68,oak),
+    rackOak:std(0x965c39,.69,{...oak,normalScale:new T.Vector2(.34,.34)}),
+    rackEdge:std(0xb78256,.64,{...oak,normalScale:new T.Vector2(.33,.33)}),
+    rackPost:std(0x965c39,.69,{...uphillOak,normalScale:new T.Vector2(.23,.23)}),
+    rackPostEdge:std(0xb78256,.64,{...uphillOak,normalScale:new T.Vector2(.23,.23)}),
     tile0:copy(common.floor,0xcabfad),tile1:copy(common.floor,0x8e8d82),tile2:copy(common.floor,0xb5a895),
     brass:std(0xa3895b,.51,{metalness:.52}),iron:std(0x4e4b40,.79),
     ivory:std(0xddd1ab),paper:std(0xb9a681),rug:std(0x744e47),rugStripe:std(0xa58f64),
     flame:std(0xffe5bf,.58,{emissive:0xffcf87,emissiveIntensity:.72}),
-    panes:std(0xa8bbce,.38,{map:paneMap,metalness:.27,envMapIntensity:.31,emissive:0xafbfd5,emissiveMap:paneMap,emissiveIntensity:.65}),
+    panes:std(0x8e9da8,.29,{map:paneMap,metalness:.27,envMapIntensity:.31,emissive:0xd3e0ef,emissiveMap:paneMap,emissiveIntensity:1.04}),
     windowSeal:std(0x302d28,.92),
     bookA:std(0x6e4940),bookB:std(0x515f4c),bookC:std(0x4a5b68),bookD:std(0x8b7356),
     ...gallerySurfaces(T),...wingCeilingMaterials(T,plaster)
@@ -299,10 +306,8 @@ export function addPalaceWings(T,root,world,common,poster,seal){
         const [fx,,fz]=p(u-.34,0,d-.012);
         props.folio(fx,.955,fz,.34,.46,Math.PI-.22,2,{thickness:.033});
         props.folio(fx+.258,.955,fz+.176,.304,.22,Math.PI+.13,3,{loose:true,thickness:.011});
-        put('brass',cylinder,u+.92,1.01,d-.10,[.102,.095,.102]);
-        put('brass',cylinder,u+.92,1.15,d-.10,[.022,.25,.022]);
-        put('flame',sphere,u+.92,1.331,d-.10,[.18,.111,.13]);
-        lightSites.push({point:p(u+.92,1.51,d-.10),power:4.7,color:0xffcc8d,bias:14});
+        // The paired brass reading lamps are batched with the furniture trim.
+        lightSites.push({point:p(u+.92,1.51,d-.10),power:2.9,color:0xffcc8d,bias:14});
       }
     }else{
       posterFace=furnishSouthGallery(T,rootWing,world,materials,poster);
@@ -324,6 +329,7 @@ export function addPalaceWings(T,root,world,common,poster,seal){
     information(start-.137,3.296,0,1.37,.24,nameMap);
     props.finish(rootWing.name+' · Buchrücken und Papier');
     k.flush(rootWing.name);
+    craft(rootWing,sign);
     visitors.push(palaceVisitors(T,rootWing,world,sign));
     if(!library)hatch.finish();
   }
@@ -360,7 +366,8 @@ export function addPalaceWings(T,root,world,common,poster,seal){
     },
     setPreset(id){
       const night=id==='night';
-      materials.panes.emissiveIntensity=night?.38:.65;
+      materials.panes.emissiveIntensity=night?.045:1.04;
+      materials.panes.color.setHex(night?0x354357:0x8e9da8);
       materials.panes.envMapIntensity=night?.27:.37;
       materials.flame.emissiveIntensity=night?.78:.55;
     }

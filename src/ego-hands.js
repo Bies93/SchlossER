@@ -41,8 +41,6 @@ function closedPalm(T,side){
 // Each palm is local to its own contact, also used by the forearm rig.
 export function gripHands(T,specs){
   const v=(...p)=>new T.Vector3(...p);
-  const bare=new T.MeshStandardMaterial({color:0xd69e87,roughness:.63,vertexColors:true});
-  const nails=new T.MeshStandardMaterial({color:0xd8a594,roughness:.45});
   const cloth=(color,type,vertexColors=false)=>new T.MeshStandardMaterial({
     color,vertexColors,roughness:type==='leather'?.81:.94,...weaponSwatch(T,type)
   });
@@ -55,7 +53,7 @@ export function gripHands(T,specs){
     const fist=spec.kind==='fist',pistol=spec.kind==='pistol',bow=spec.kind==='bow',archive=spec.kind==='archive',group=new T.Group(),nodes=[],wrists=fist?
       [v(0,-.010,.067),v(0,-.010,.067)]:[
       pistol?v(-.077,-.050,.093):bow?v(-.092,-.044,.089):archive?v(-.086,-.035,.081):v(-.107,-.035,.083),v(.055,-.043,.094)];
-    const skin=fist?bare:bow||archive||spec.kind==='shotgun'?hide:canvas;
+    const skin=fist?canvas:bow||archive||spec.kind==='shotgun'?hide:canvas;
     const digits=new T.Group();
     group.name='Griffpose · '+spec.kind;
     for(const [hand,w] of wrists.entries()){
@@ -78,7 +76,7 @@ export function gripHands(T,specs){
       }
       function form(points,radii,flat=.89,finger=false,out=null){
         // One smooth, tapered mesh per finger, with no disconnected joints.
-        const curve=new T.CatmullRomCurve3(points.map(p=>v(...p))),count=points.length*6,segments=14;
+        const curve=new T.CatmullRomCurve3(points.map(p=>v(...p))),count=points.length*7,segments=18;
         const g=new T.TubeGeometry(curve,count,1,segments,false),a=g.attributes.position;
         const p=v(),q=v(),tint=new T.Color(),colors=new Float32Array(a.count*3);
         for(let j=0;j<=count;j++){
@@ -86,11 +84,11 @@ export function gripHands(T,specs){
           const u=j/count,knot=Math.sin(u*Math.PI),tip=Math.max(0,(u-.85)/.15);
           const taper=finger?Math.sqrt(Math.max(.000484,1-tip*tip)):1;
           const seam=finger?Math.exp(-((u-.61)**2)*1200)+Math.exp(-((u-.34)**2)*1250):0;
-          const thickness=fist?1:finger?1.19-.11*seam:1.28;
+          const thickness=fist?1.06-.078*seam:finger?1.19-.11*seam:1.28;
           const r=thickness*(T.MathUtils.lerp(radii[0],radii[2],u)+
             (radii[1]-(radii[0]+radii[2])*.5)*knot)*taper;
           tint.copy(neutral).lerp(flush,finger?.56*u+.31*Math.exp(-((u-.34)**2)*220):.07*u);
-          if(!fist)tint.multiplyScalar((finger?.84:1)-seam*.2);
+          tint.multiplyScalar((finger?.84:1)-seam*.2);
           for(let k=0;k<=segments;k++){
             const t=k/segments*Math.PI*2;
             q.copy(p).addScaledVector(g.normals[j],-Math.cos(t)*r)
@@ -108,30 +106,30 @@ export function gripHands(T,specs){
           p.fromBufferAttribute(n,a).add(q.fromBufferAttribute(n,b)).normalize();
           n.setXYZ(a,p.x,p.y,p.z);n.setXYZ(b,p.x,p.y,p.z);
         }
-        const smooth=g.toNonIndexed();add(!fist&&finger?fingers:skin,smooth);g.dispose();
-        if(!fist){
-          // A second curved patch follows the glove's outward-facing crease.
-          if(out){
-            const ridge=[];
-            for(const k of [.13,.26,.38,.50,.61,.73]){
-              curve.getPointAt(k,p);curve.getTangentAt(k,q);
-              const normal=v(...out);normal.addScaledVector(q,-normal.dot(q)).normalize();
-              ridge.push(p.clone().addScaledVector(normal,radii[1]*1.09));
-            }
-            const seam=new T.TubeGeometry(new T.CatmullRomCurve3(ridge),12,.00125,5);
-            add(pad,seam.toNonIndexed());seam.dispose();
+        const smooth=g.toNonIndexed();add(finger?fingers:skin,smooth);g.dispose();
+        if(out){
+          const ridge=[];
+          for(const k of [.13,.26,.38,.50,.61,.73]){
+            curve.getPointAt(k,p);curve.getTangentAt(k,q);
+            const normal=v(...out);normal.addScaledVector(q,-normal.dot(q)).normalize();
+            ridge.push(p.clone().addScaledVector(normal,radii[1]*(fist?.98:1.09)));
           }
-          return;
+          cord(pad,ridge,.00112);
         }
-        if(!out)return;
-        const t=.874,across=v(),normal=v(...out);
-        curve.getPointAt(t,p);curve.getTangentAt(t,q);
-        normal.addScaledVector(q,-normal.dot(q)).normalize();
-        across.crossVectors(q,normal).normalize();
-        const gN=ellipsoid.toNonIndexed(),m=new T.Matrix4().makeBasis(across,q,normal);
-        const radius=T.MathUtils.lerp(radii[0],radii[2],t);
-        gN.scale(radius*.63,Math.min(.008,curve.getLength()*.085),.0015);
-        p.addScaledVector(normal,radius*.91);m.setPosition(p);gN.applyMatrix4(m);add(nails,gN);
+      }
+      function cord(mat,points,r){
+        const g=new T.TubeGeometry(new T.CatmullRomCurve3(points),Math.max(3,points.length*3),r,6);
+        add(mat,g.toNonIndexed());g.dispose();
+      }
+      function band(z,rx,ry,offset,depth){
+        const g=new T.LatheGeometry([[.88,-1],[.98,-.95],[1,-.82],[1,.82],[.98,.95],[.88,1],[.78,1],[.78,-1],[.88,-1]]
+          .map(([r,h])=>new T.Vector2(r,h)),36);
+        g.rotateX(Math.PI*.5);g.scale(rx,ry,depth);g.translate(0,offset,z);
+        add(hide,g.toNonIndexed());g.dispose();
+        for(const dz of [-depth*.71,depth*.71]){
+          const line=Array.from({length:25},(_,j)=>v(rx*Math.cos(j*Math.PI/12),offset+ry*Math.sin(j*Math.PI/12),z+dz));
+          cord(pad,line,.0012);
+        }
       }
       const finger=(points,r,out)=>{
         curl=!hand&&!fist;
@@ -141,6 +139,23 @@ export function gripHands(T,specs){
       if(fist){
         const s=hand===1?-1:1;
         add(skin,closedPalm(T,s));
+        oval(hide,[s*.034,-.012,.003],[.018,.021,.036],-.19);
+        oval(fingers,[s*.024,-.023,-.01],[.024,.018,.032],.45);
+        oval(hide,[s*.018,-.015,.024],[.025,.018,.031],-.27);
+        oval(canvas,[0,-.009,.055],[.033,.029,.035]);
+        band(.065,.037,.032,-.009,.016);
+        // Articulated knuckle shells over a soft gusset. The four ribs converge at the cuff.
+        for(let i=0;i<4;i++){
+          const x=(.033-i*.0215)*s,z=[-.025,-.03,-.026,-.019][i],h=[.023,.031,.028,.018][i];
+          oval(hide,[x,h-.002,z],[.0128,.0095,.021],-.20);
+          oval(pad,[x,h+.003,z],[.0109,.0067,.016],-.21);
+          const path=[v(x,h+.002,z+.013),v(x*.92,h+.002,z+.028),v(x*.72,h-.004,.026),v(x*.51,.016,.047)];
+          cord(hide,path,.0022);
+          for(let k=0;k<3;k++)oval(thread,[x+(k-1)*.005,h+.008,z+.006],[.0014,.0007,.00065]);
+        }
+        oval(hide,[0,.022,.053],[.03,.004,.013],.18);
+        for(let k=-4;k<=4;k++)oval(thread,[k*.005,.0255,.056],[.0016,.00055,.00055]);
+        for(let j=0;j<3;j++)cord(pad,[v(-.009,.025,.048+j*.003),v(0,.0265,.052+j*.003),v(.009,.025,.048+j*.003)],.00073);
         for(let i=0;i<4;i++){
           const x=(.033-i*.0215)*s,r=[.012,.0125,.0118,.0097][i],z=[-.046,-.050,-.046,-.035][i];
           const crest=[.021,.023,.020,.013][i];
@@ -213,6 +228,13 @@ export function gripHands(T,specs){
       if(!fist){
         const [x,y,z]=wrist;
         oval(pad,wrist,[.036,.033,.036],.36);
+        for(const dz of [.003,.024]){
+          const loop=Array.from({length:25},(_,i)=>{
+            const a=i*Math.PI/12;
+            return v(x+.035*Math.cos(a),y+.031*Math.sin(a)-dz*.24,z+dz+.007*Math.sin(a));
+          });
+          cord(hide,loop,.0026);
+        }
         oval(skin,[x*.88,y+.006,z-.014],[.036,.033,.037],.27);
         if(!hand){
           oval(pad,[x+.019,y+.025,z-.004],[.025,.011,.018],.47);

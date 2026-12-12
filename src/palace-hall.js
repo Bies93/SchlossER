@@ -7,6 +7,7 @@ import {addPalaceLab} from './palace-lab.js';
 import {labCameraMode} from './lab-wing.js';
 import {hallDressing} from './hall-dressing.js';
 import {sharedSet} from './surface-detail.js';
+import {palaceCraft} from './palace-craft.js';
 import {palaceButler} from './palace-butler.js';
 
 const q=(x,y,z)=>[x,y,z],{floor:y,half,zMin,zMax}=HALL;
@@ -34,16 +35,18 @@ export function makeHall(T,root,M,world,leaves,poster,seal,moosfunk){
   const plasterSet=sharedSet(T,'plaster',256);
   const plaster=std(0xece3d4,.98,{...plasterSet,side:T.DoubleSide,normalScale:new T.Vector2(.18,.18)});
   const hallLime=std(0xe3d8c6,.99,{...plasterSet,normalScale:new T.Vector2(.33,.33)});
-  const hallPanel=std(0xcfc8b7,.99,{...plasterSet,normalScale:new T.Vector2(.31,.31)});
+  const hallPanel=std(0x829084,.99,{...plasterSet,normalScale:new T.Vector2(.31,.31)});
   const copy=(mat,color,roughness)=>{
     const copy=mat.clone();copy.color.setHex(color);copy.roughness=roughness;copy.vertexColors=false;return copy;
   };
   const hallStone=copy(M.cut,0xdbd4c8,.88),hallTrim=copy(M.cut,0xe8ded0,.83);
-  const tileA=copy(M.floor,0xd8d2c3,.89),tileB=copy(M.floor,0xc1b8a8,.93),tileC=copy(M.floor,0xccc5bb,.91);
+  const stone=sharedSet(T,'galleryStone',512);
+  const flag=color=>std(color,.65,{...stone,normalScale:new T.Vector2(.29,.29)});
+  const tileA=flag(0xcac1ab),tileB=flag(0xb9ac9a),tileC=flag(0xae9e87);
   const border=copy(M.seam,0x9a9081,.97),lineStone=copy(M.floor,0x736f64,.87),marginStone=copy(M.floor,0xafa597,.91);
-  const woodSet=sharedSet(T,'wood',256);
-  const hallOak=std(0xc8a687,.78,{...woodSet,normalScale:new T.Vector2(.38,.38)});
-  const hallSeat=std(0xe2c4a8,.73,{...woodSet,normalScale:new T.Vector2(.42,.42)});
+  const woodSet=sharedSet(T,'fineOak',512);
+  const hallOak=std(0x936245,.66,{...woodSet,normalScale:new T.Vector2(.38,.38)});
+  const hallSeat=std(0xbc936c,.68,{...woodSet,normalScale:new T.Vector2(.42,.42)});
   const hallBronze=std(0xa5814e,.49,{metalness:.55});
   const hallMat=std(0xe1d7ba,.96),hallShade=std(0xf5e9d3,.72,{emissive:0xffd099,emissiveIntensity:.72});
   for(const m of [tileA,tileB,tileC,border,M.floor])m.side=T.DoubleSide;
@@ -175,7 +178,9 @@ export function makeHall(T,root,M,world,leaves,poster,seal,moosfunk){
   }
   dressing.finish();
   k.flush('Halle · Stein, Putz und Leuchten');
-  const wings=addPalaceWings(T,root,world,MAT,poster,seal);
+  const craft=palaceCraft(T);
+  craft(room,0);
+  const wings=addPalaceWings(T,root,world,MAT,poster,seal,craft);
   const lab=addPalaceLab(T,root,world,MAT,moosfunk);
   const butler=palaceButler(T,room,world);
 
