@@ -1,3 +1,8 @@
+import {cellarLighting} from './cellar-lighting.js';
+import {workrooms} from './cellar-workrooms.js';
+import {sanctuary} from './cellar-sanctuary.js';
+import {layFloor} from './cellar-finishes.js';
+import {edgeDetails,ceilingWorks} from './cellar-trim.js';
 import {queueRoom} from './room-preload.js';
 import {architectureKit} from './architecture-kit.js';
 import {labGraphics,dressLab} from './lab-dressing.js';
@@ -17,7 +22,7 @@ import {labStaff} from './lab-staff.js';
 import {portalSight} from './portal-sight.js';
 
 const {floor,ceiling}=LAB,matrices=(x,y,z)=>[x,y,z],below=p=>labLower(p.y)&&!clubLevel(p.y);
-const treatmentRooms={...MALT_ROOMS,infirmary:INFIRMARY,...RITE_ROOMS,...LODGE_ROOMS,hopClub:{name:'Hopfenamt · Nachtbetrieb',palette:['hopBrick','darkWood'],tiles:['hopPaver','fineStone'],tile:.78}};
+const treatmentRooms={...MALT_ROOMS,infirmary:INFIRMARY,...RITE_ROOMS,...LODGE_ROOMS,hopClub:{name:'Hopfenamt · Nachtbetrieb',palette:['hopBrick','darkWood']}};
 const cellNames={clubStair:'Treppe zum Hopfenamt',southStair:'Wohntrakt · Verdeckter Abstieg',chambers:'Klonkammern',lock:'Druckschleuse',spine:'Verteiler',archive:'Archiv',plant:'Maschinenraum',
   return:'Wartungsgang',observation:'Beobachtung',vault:'Saal der Rückgabe',
   ...Object.fromEntries(Object.entries(treatmentRooms).map(([id,{name}])=>[id,name]))};
@@ -31,7 +36,8 @@ const own=new Set(['lock:chambers','lock:spine','archive:spine','plant:spine','p
   ...LAB_LINKS.filter(([a,b])=>RITE_ROOMS[a]||RITE_ROOMS[b]||LODGE_ROOMS[a]&&LODGE_ROOMS[b]).map(([a,b])=>a+':'+b)]);
 
 const openingHeights=([a,b])=>a==='hopClub'||b==='hopClub'?[CLUB_FLOOR,CLUB_CEILING]:[floor,ceiling];
-export const labVisibility=(id,x,z,y=floor)=>portalSight(ports,id,x,z,null,openingHeights,y+1.67);
+export const labVisibility=(id,x,z,y=floor,ward=null)=>portalSight(ports,id,x,z,
+  ward?.progress===0?([a,b])=>a==='cells'&&b==='infirmary'?ward:null:null,openingHeights,y+1.67);
 export function labCameraMode(p){
   const cell=labCellAt(p.x,p.z,0,p.y);
   if(!cell||p.y>-.24)return 'surface';
@@ -66,7 +72,7 @@ export function cellarWalls(k,world,id){
       face(wall,a,b,floor-.1,ceiling+.09,0);
       face(skirt,a,b,floor+.111,floor+.851,-.004);
       face('gunmetal',a,b,floor+.026,floor+.112,-.005);
-      if(b-a>.8)face(skirt,a+.13,b-.13,ceiling-.254,ceiling-.216,-.004);
+      if(!deep)edgeDetails(panel,id,a,b,floor,ceiling,skirt);
       hit(a,b);
     }
     for(const [a,b] of openings){
@@ -118,14 +124,9 @@ function cellarKit(T,root,world,id,materials,graphics){
     for(let j=z-d*.5+.035;j<z+d*.5-.02;j+=.069)box('gray',x-w*.46,x+w*.46,floor+.007,floor+.012,j,j+.018);
   }
   cellarWalls(k,world,id);
-  box(deep?'hopTin':id==='vault'?'vaultWall':'concrete',x0,x1,ceiling,ceiling+.17,z0,z1);
+  box(deep?'hopTin':id==='vault'||id==='chapel'||id==='southShrine'?'vaultWall':'soffit',x0,x1,ceiling,ceiling+.17,z0,z1);
   box('gasket',x0,x1,floor-.12,floor-.025,z0,z1);
-  const step=treatmentRooms[id]?.tile??(id==='archive'?.65:id==='plant'?.98:.84);
-  for(let x=x0,i=0;x<x1-.007;x+=step,i++)for(let z=z0,j=0;z<z1-.007;z+=step,j++){
-    const n=(i*29+j*71+i*j*11)%17;
-    box(treatmentRooms[id]?.tiles[n<3?1:0]??(id==='observation'?(n<4?'gray':'ceramic'):id==='vault'?(n<3?'iron':'vaultWall'):n<2?'gray':'concrete'),
-      x+.004,Math.min(x+step-.004,x1),floor-.027,floor,z+.004,Math.min(z+step-.004,z1));
-  }
+  if(!deep)ceilingWorks(k,id);
   return {k,box,hit,obj,cylinder,pipe,luminaire,grille,wheel,dress,props,root,world,materials,
     flush(){dress.flush();props.finish('Keller · Register und Papierobjekte');k.flush('Keller · '+cellNames[id]);drum.dispose();wheel.dispose()}};
 }
@@ -134,6 +135,8 @@ function fitOut(T,root,world,id,materials,graphics,doors,rites,lodge){
   if(id==='clubStair'){hopStair(T,root,world,materials);return;}
   if(id==='southStair'){lodgeStair(T,root,world,materials,lodge);return;}
   const kit=cellarKit(T,root,world,id,materials,graphics);
+  if(!LODGE_ROOMS[id]&&id!=='hopClub')workrooms(T,kit,id);
+  if(id==='chapel'||id==='vault'||id==='southShrine')sanctuary(T,kit,id);
   if(id==='hopClub'){hopClub(T,kit);kit.flush();return;}
   if(id==='infirmary'){addInfirmary(T,kit);kit.flush();return;}
   if(MALT_ROOMS[id]){fitMaltWing(T,kit,id,doors);kit.flush();return;}
@@ -347,7 +350,7 @@ function fitOut(T,root,world,id,materials,graphics,doors,rites,lodge){
       box('rust',x-.226,x+.226,floor+.04,floor+.24,19.02,19.3);
     }
     for(const z of [15.58,17.15,18.7]){
-      box('vaultWall',-25.82,-25.40,floor,ceiling,z-.19,z+.19);
+
       for(const [i,x] of [-24.61,-19.78].entries()){
         if(i===1&&z===15.58)continue;
         for(const side of [-1,1]){
@@ -405,6 +408,7 @@ function fitOut(T,root,world,id,materials,graphics,doors,rites,lodge){
 }
 
 const emitters={
+  stairs:[[-24.65,-5.57,0xffd49a,7.5,4.7,3.54],[-21.45,-5.62,0xa9d0ca,11,4.6,2.38]],
   chambers:[[-19.51,-5.49,0xe98c68,10.0,5.9],[-17.30,-5.21,0xffeed5,25,8.0],[-14.43,1.23,0xa1dccf,26.3,9.2],[-8.50,-3.28,0xffe0a0,22.3,9.4]],
   lock:[[-8.02,5.5,0xf67556,11.4,5.6]],spine:[[-9.34,8.43,0xffe5a8,13.5,8.1],[-15.95,8.48,0xd7e3bd,16,8.8],[-19.32,8.42,0xe38260,13,6.3]],
   archive:[[-12.40,13.24,0xffe1b5,30,8.0]],plant:[[-22.89,10.03,0xcbded6,20,8.3],[-24.15,12.03,0xed805e,13,5.2]],
@@ -412,17 +416,17 @@ const emitters={
   observation:[[-23.51,-1.91,0xafe5da,21,6.9]],vault:[[-22.30,17.38,0xf3e0c2,26,7.4],[-23.53,14.78,0xdf6650,11,5.9]],
   ...MALT_LIGHTS,infirmary:INFIRMARY_LIGHTS,...RITE_LIGHTS,...LODGE_LIGHTS,...CLUB_LIGHTS
 };
-const unstable=new Set(['return','plant','lock','ward','cells']);
 
 export function makeLabDeck(T,parent,world,materials,buildChamber){
   const deck=new T.Group(),rooms=new Map(),doors=[];deck.name='Projekt Bayern · Zellendeck';deck.visible=false;parent.add(deck);
   const staff=labStaff(T,world);
-  const lights=Array.from({length:4},()=>{const l=new T.PointLight(0xffffff,0,0,2);l.layers.set(LAB_LAYER);deck.add(l);return l});
-  const hemi=new T.HemisphereLight(0xa4b0a7,0x444038,.86);hemi.layers.set(LAB_LAYER);deck.add(hemi);
-  let last='',pathX=Infinity,pathY=Infinity,pathZ=Infinity,preparation,phase=0,dim=1,affected=-1,normalPower=0,exitVisible=false;
+  const lighting=cellarLighting(T,deck,emitters);
+  let ward=null,wardClosed=false,render=new Set();
+  let last='',pathX=Infinity,pathY=Infinity,pathZ=Infinity,preparation,exitVisible=false;
   function build(id,graphics,rites,lodge){
     const node=new T.Group();node.name='Projekt Bayern · '+cellNames[id];deck.add(node);
     if(id==='chambers')buildChamber(node,graphics);else fitOut(T,node,world,id,materials,graphics,doors,rites,lodge);
+    if(id!=='clubStair'&&id!=='southStair')layFloor(T,node,id);
     staff.register(id,node);
     node.traverse(o=>{o.layers.set(LAB_LAYER);if(o.isMesh)o.castShadow=false});
     rooms.set(id,node);
@@ -435,6 +439,7 @@ export function makeLabDeck(T,parent,world,materials,buildChamber){
       if(id==='stairs')continue;
       build(id,graphics,rites,lodge);
     }
+    ward=doors.find(d=>d.id==='lab-ward-door');
     performance.measure('schlosser-cellar: build',{start:cpu,end:performance.now()});
 
     // Use the real fog/environment, the fixed cellar lights and the default
@@ -476,43 +481,29 @@ export function makeLabDeck(T,parent,world,materials,buildChamber){
     const id=seesHatch?'southStair':seesShelf?'stairs':labCellAt(p.x,p.z,.015,p.y);
     const active=!!id&&(labCameraMode(p)!=='surface'||opened&&id==='stairs'||seesHatch);
     let changed=deck.visible!==active;deck.visible=active;
-    if(!active){staff.update(null,p,0);last='';phase=0;dim=1;return changed;}
+    if(!active){if(last)staff.update(null,p,0);last='';return changed;}
     for(const door of doors)changed=door.update(dt,p)||changed;
-    changed=staff.update(id,p,dt)||changed;
-    phase=(phase+dt)%7.2;
-    if(id==='hopClub'&&dt>0){rooms.get(id).userData.turn?.(dt,p,beat);changed=true;}
-    // One slow brownout on a nearby fixture; no strobe, particles or new lights.
-    const strength=unstable.has(id)&&phase>5.55&&phase<6.16
-      ?1-.16*Math.sin((phase-5.55)/.61*Math.PI)**2:1;
-    if(id===last&&Math.hypot(pathX-p.x,pathY-p.y,pathZ-p.z)<.21){
-      if(affected>=0&&strength!==dim){lights[affected].intensity=normalPower*strength;changed=true;}
-      dim=strength;
-      return changed;
+    // Invalidate while standing still as well, even on the first opening frame.
+    const closed=ward?.progress===0;
+    const distance=Math.hypot(pathX-p.x,pathY-p.y,pathZ-p.z);
+    if(id!==last||closed!==wardClosed||distance>=.21){
+      const instant=!last||distance>3||!dt;
+      last=id;pathX=p.x;pathY=p.y;pathZ=p.z;
+      wardClosed=closed;
+      render=labVisibility(id,p.x,p.z,p.y,ward);
+      exitVisible=render.has('stairs')||render.has('southStair');
+      for(const [cell,group] of rooms){
+        const see=render.has(cell);
+        if(group.visible!==see)changed=true;
+        group.visible=see;
+      }
+      lighting.select(id,p,render,instant);
     }
-    hemi.intensity=id==='hopClub'?.47:id==='chapel'||id==='southShrine'?.40:id==='infirmary'||id==='southPrivate'?.54:.86;
-    last=id;pathX=p.x;pathY=p.y;pathZ=p.z;
-    const render=labVisibility(id,p.x,p.z,p.y);
-    exitVisible=render.has('stairs')||render.has('southStair');
-    for(const [cell,group] of rooms){const see=render.has(cell);if(group.visible!==see)changed=true;group.visible=see}
-    const choices=[...render].flatMap(cell=>(emitters[cell]??[]).map(src=>[src,Math.hypot(p.x-src[0],p.z-src[1])+(cell===id?-.9:2),cell]));
-    choices.sort((a,b)=>a[1]-b[1]);
-    // The distant bar and PA remain legible from the stair. Reserve two of
-    // the four existing slots; the others follow the visitor as usual.
-    if(id==='hopClub')for(const [slot,x] of [[0,11.7],[1,18.7]]){
-      const i=choices.findIndex(([src,,cell])=>cell===id&&src[0]===x);
-      if(i>=0)choices.splice(slot,0,choices.splice(i,1)[0]);
-    }
-    affected=unstable.has(id)?choices.slice(0,lights.length).findIndex(c=>c[2]===id):-1;
-    dim=strength;
-    for(let i=0;i<lights.length;i++){
-      const l=lights[i],src=choices[i]?.[0];
-      if(!src){l.intensity=0;continue}
-      const [x,z,color,power,distance,aboveFloor]=src;
-      l.position.set(x,aboveFloor===undefined?ceiling-.56:floor+aboveFloor,z);
-      l.color.setHex(color);l.intensity=power*(i===affected?dim:1);l.distance=distance;
-      if(i===affected)normalPower=power;
-    }
-    return changed;
+    changed=staff.update(id,p,dt,render)||changed;
+    // Keep the stage in motion when viewed through the lower stair portal.
+    const animate=rooms.get(id==='clubStair'&&render.has('hopClub')?'hopClub':id)?.userData.turn;
+    if(animate&&dt>0){animate(dt,p,beat);changed=true;}
+    return lighting.tick(dt)||changed;
   };
   return {update,seesExit:()=>deck.visible&&exitVisible,
     target:(p,look)=>cellDoorTarget(doors,p,look)??staff.target(p,look),talk:staff.talk,visible:()=>deck.visible,prepare(renderer,scene,shaft){

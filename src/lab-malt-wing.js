@@ -5,11 +5,11 @@ import {CELL_BAYS,CELL_COT} from './lab-ward-layout.js';
 const {floor:Y,ceiling:C}=LAB;
 const pi=Math.PI,flat=-pi/2;
 export const MALT_ROOMS={
-  maltLock:{name:'Schleuse · Sudwerk',palette:['concrete','copperDark'],tiles:['concrete','gasket'],tile:.72},
-  brewery:{name:'Sudwerk 05',palette:['archiveWall','copperDark'],tiles:['concrete','gray'],tile:.92},
-  beerLab:{name:'Nachprüfung · Reihe B/F',palette:['labTileWall','green'],tiles:['porcelain','gray'],tile:.63},
-  ward:{name:'Verwahrung · Aufnahme',palette:['concrete','gunmetal'],tiles:['concrete','gasket'],tile:.76},
-  cells:{name:'Verwahrung · Trakt F',palette:['cellCoat','gunmetal'],tiles:['concrete','labFloorPatch'],tile:.78}
+  maltLock:{name:'Schleuse · Sudwerk',palette:['concrete','copperDark']},
+  brewery:{name:'Sudwerk 05',palette:['archiveWall','copperDark']},
+  beerLab:{name:'Nachprüfung · Reihe B/F',palette:['labTileWall','green']},
+  ward:{name:'Verwahrung · Aufnahme',palette:['concrete','gunmetal']},
+  cells:{name:'Verwahrung · Trakt F',palette:['cellCoat','gunmetal']}
 };
 
 export const MALT_LIGHTS={
@@ -405,6 +405,10 @@ export function fitMaltWing(T,kit,id,doors){
     paper(-17.05,.983,37.12,'WACHBUCH',['MELDUNG: STATION GESCHLOSSEN','Keine Übergabe ohne Aufsicht.'],'red',pi/2);
     plaque('VERWAHRUNG F',['STATION HINTER DER STAHLTÜR','Zutritt nur für den Nachtdienst.'],x1-.038,1.95,37.36,1.57,.70,-pi/2,'blue');
     const px=-18.305,pz=z1;
+    // Seal the clearance around the closed leaf on the non-swing side.
+    for(const x of [-19.372,-17.241])solid('iron',x,1.13,pz-.091,.139,2.265,.08);
+    solid('iron',px,2.249,pz-.091,2.208,.058,.08);
+    solid('gunmetal',px,.015,pz-.089,2.213,.031,.072);
     doors.push(wardDoor(T,kit.root,kit.world,kit.materials,-17.29,pz+.015,2.04));
     plaque('BEHANDLUNGSSTATION',['PERSONAL / NACHTZUGANG'],px,2.756,pz-.205,1.49,.314,pi,'red');
     solid('red',-16.92,2.32,pz-.055,.104,.062,.075);

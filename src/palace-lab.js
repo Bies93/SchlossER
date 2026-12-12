@@ -1,3 +1,6 @@
+import {workrooms} from './cellar-workrooms.js';
+import {cellarFinishes} from './cellar-finishes.js';
+import {stairDetails,ceilingWorks} from './cellar-trim.js';
 import {architectureKit} from './architecture-kit.js';
 import {spareSpot} from './moosfunk-quest.js';
 import {sharedSet,randomSource} from './surface-detail.js';
@@ -81,7 +84,6 @@ export function addPalaceLab(T,root,world,M,moosfunk){
     rust:plain(0x82513f,.96,{...enamel,metalness:.20}),gray:plain(0x8a958b,.66,{metalness:.43}),
     gunmetal:plain(0x495651,.92,{...enamel,metalness:.25}),edge:plain(0x869890,.54,{metalness:.41}),
     labTileWall:plain(0xc4cdbb,.86,{...labTile,normalScale:new T.Vector2(.32,.32)}),
-    labFloorPatch:plain(0x747b6f,.91,sharedSet(T,'plaster',256)),
     infCloth:plain(0x667b75,1,{...fabric,side:T.DoubleSide}),infClothPale:plain(0xa8ad91,1,{...fabric,side:T.DoubleSide}),
     infSheet:plain(0xb3b19a,.94,fabric),infPad:plain(0x4f6054,.77,fabric),
     biesLeather:plain(0x652f32,.68,{...enamel,normalScale:new T.Vector2(.29,.29)}),
@@ -103,6 +105,7 @@ export function addPalaceLab(T,root,world,M,moosfunk){
     glassDark:plain(0x253e3c,.27,{metalness:.37}),
     civicWall:plain(0x9eaa9e,.93,sharedSet(T,'plaster',256)),fineStone:plain(0x8e8170,.92,sharedSet(T,'bedrock',256)),
     riteWall:plain(0x65574f,.93,sharedSet(T,'bedrock',256)),frost:plain(0xb9c4bd,.54,{...sharedSet(T,'plaster',256),metalness:.05,emissive:0x697e72,emissiveIntensity:.18}),
+    counterGlass:{material:plain(0x86a8a2,.19,{transparent:true,opacity:.16,depthWrite:false,metalness:.38}),cast:false},
     wetRite:plain(0x4f7271,.22,{metalness:.26,emissive:0x5b9793,emissiveIntensity:.22}),
     riteGlow:{material:glow(0x80c4b5,.77),cast:false},barGlow:{material:glow(0xefbd75,.63),cast:false},
     paleBeer:plain(0xcd932f,.34,{metalness:.08}),deepBeer:plain(0x8a4c23,.35),foam:plain(0xd1bc88,.77),
@@ -114,6 +117,7 @@ export function addPalaceLab(T,root,world,M,moosfunk){
     slateBlue:plain(0x556466,.91,fabric),plum:plain(0x714159,.87,{...fabric,side:T.DoubleSide}),
     pinkRubber:plain(0xb06c7f,.47)
   };
+  cellarFinishes(T,materials);
   const a=architectureKit(T,shell,materials),s=architectureKit(T,shaft,materials),r=architectureKit(T,cabinet,materials);
   const sb=(m,x0,x1,y0,y1,z0,z1)=>a.box(m,coords,x0,x1,y0,y1,z0,z1);
   const stair=(m,x0,x1,y0,y1,z0,z1)=>s.box(m,coords,x0,x1,y0,y1,z0,z1);
@@ -171,6 +175,7 @@ export function addPalaceLab(T,root,world,M,moosfunk){
   books.finish('Geheimregal · Buchrücken');
   world.box(gateX-.39,capZ,gateX+.06,capEnd,p=>above(p)&&d.progress<.95);
   world.box(gateX-.39,capZ+slide,gateX+.06,capEnd+slide,p=>above(p)&&d.progress>=.95);
+  stairDetails(s,'stairs');
   a.flush('Treppenverkleidung');s.flush('Kellertreppe');r.flush('Bücherregal');
   shaft.traverse(o=>{o.layers.set(LAB_LAYER);if(o.isMesh)o.castShadow=false});
   cabinet.traverse(o=>{if(o.isMesh)o.castShadow=false});
@@ -203,17 +208,18 @@ function buildChambers(T,room,world,materials,graphics,moosfunk){
   const {housing,rod,flag,plaque,dial,grill,stain,fastener,plane}=dress;
   const box=(m,x0,x1,y0,y1,z0,z1)=>k.box(m,coords,x0,x1,y0,y1,z0,z1);
   cellarWalls(k,world,'chambers');
-  box('concrete',right,end,ceiling,ceiling+.17,south,north);
+  box('soffit',right,end,ceiling,ceiling+.17,south,north);
   box('gasket',right,end,floor-.12,floor-.015,south,north);
-  for(let x=right,i=0;x<end-.016;x+=.84,i++)for(let z=south,j=0;z<north-.016;z+=.84,j++){
-    box((i*7+j*11)%12<2?'gray':'concrete',x+.006,Math.min(x+.832,end),floor-.024,floor,z+.006,Math.min(z+.834,north));
-  }
+  ceilingWorks(k,'chambers');
   const drum=new T.CylinderGeometry(1,1,1,28),ring=new T.TorusGeometry(1,.052,8,30);
   const matrix=new T.Matrix4(),vec=new T.Vector3();
   function object(kind,g,x,y,z,s,rx=0,rz=0){
     const m=matrix.makeRotationX(rx).multiply(new T.Matrix4().makeRotationZ(rz)).scale(vec.set(...s));m.setPosition(x,y,z);
     k.geometry(kind,g,m);
   }
+  workrooms(T,{k,root:room,dress,
+    obj:(m,g,x,y,z,sx,sy,sz)=>object(m,g,x,y,z,[sx,sy,sz]),
+    cylinder:(m,x,y,z,r,h)=>object(m,drum,x,y,z,[r,h,r])},'chambers');
   // Ceiling pipes, cable hangers, metal grate, and restrained hazard marks.
   for(const z of [south+.40,south+.65,north-.52]){
     object(z>0?'green':'rust',drum,(right+end)*.5,ceiling-.26,z,[.091,end-right-.35,.091],0,Math.PI*.5);
@@ -231,7 +237,20 @@ function buildChambers(T,room,world,materials,graphics,moosfunk){
   }
   // Three empty chambers: clear sight through the front, substantial rear
   // shields and a temperature display. No live occupants or gore.
-  const clear=new T.MeshPhysicalMaterial({color:0x91cec0,transparent:true,opacity:.20,depthWrite:false,roughness:.27,side:T.DoubleSide,metalness:.21});
+  const clear=new T.MeshStandardMaterial({color:0x91cec0,transparent:true,opacity:.16,depthWrite:false,
+    roughness:.18,side:T.DoubleSide,metalness:.25,normalMap:materials.plaster.normalMap,normalScale:new T.Vector2(.055,.055)});
+  clear.forceSinglePass=true;
+  clear.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 casing;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n casing=uv;');
+    shader.fragmentShader='varying vec2 casing;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float grazing=pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),3.);
+      float mist=1.-smoothstep(.012,.19,min(casing.y,1.-casing.y));
+      float strip=pow(max(0.,cos(casing.x*24.+.24*casing.y)),86.);
+      outgoingLight+=vec3(.32,.68,.59)*(.45*grazing+.32*strip+.12*mist);
+      diffuseColor.a+=.35*grazing+.16*mist+.067*strip;
+      #include <opaque_fragment>`);
+  };
   for(const [i,x] of [-17.0,-13.45,-9.90].entries()){
     const z=2.37,h=ceiling-floor;
     object('green',drum,x,floor+.19,z,[.91,.36,.91]);
@@ -250,8 +269,8 @@ function buildChambers(T,room,world,materials,graphics,moosfunk){
       housing('edge',x+dx,floor+1.66,z-.024,.037,2.22,.035);
       for(const y of [.56,1.20,2.14,2.63])housing('rust',x+dx,floor+y,z+.037,.167,.11,.19);
     }
-    const g=new T.CylinderGeometry(.784,.784,h-1.02,36,1,true,Math.PI*.48,Math.PI*1.49);
-    const shell=new T.Mesh(g,clear);shell.position.set(x,floor+.40+(h-1.02)/2,z);shell.rotation.y=Math.PI*.42;room.add(shell);
+    const g=new T.CylinderGeometry(.784,.784,h-1.02,56,1,true,Math.PI*.35,Math.PI*1.30);
+    const shell=new T.Mesh(g,clear);shell.position.set(x,floor+.40+(h-1.02)/2,z);room.add(shell);
     box('iron',x-.33,x+.33,floor+.41,floor+.50,z-.90,z-.82);
     for(let j=0;j<3;j++)box(i===2?(j===0?'red':'gasket'):j<=i?'cold':'gasket',x-.25+j*.102,x-.196+j*.102,floor+.433,floor+.461,z-.911,z-.897);
     for(const dx of [-.43,.43]){

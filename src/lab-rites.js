@@ -5,12 +5,12 @@ import {buildLodgeAltar} from './lab-rites-sanctum.js';
 
 const {floor:Y,ceiling:C}=LAB,pi=Math.PI,flat=-pi/2;
 export const RITE_ROOMS={
-  ritesAccess:{name:'Personalweg · Herkunftsstelle',palette:['civicWall','copperDark'],tiles:['concrete','labFloorPatch'],tile:.83},
-  registry:{name:'Amt für Herkunftsbereinigung',palette:['civicWall','green'],tiles:['porcelain','ceramic'],tile:.63},
-  nameFiles:{name:'Namensregister',palette:['archiveWall','green'],tiles:['concrete','labFloorPatch'],tile:.74},
-  chapel:{name:'Kapelle der zweiten Geburt',palette:['riteWall','copperDark'],tiles:['fineStone','vaultWall'],tile:.77},
-  ritesPass:{name:'Leitungsweg · Ritenstelle',palette:['fineStone','copperDark'],tiles:['concrete','gasket'],tile:.81},
-  tasting:{name:'Prüfstube für Bier und Bekenntnis',palette:['archiveWall','copperDark'],tiles:['ceramic','porcelain'],tile:.70}
+  ritesAccess:{name:'Personalweg · Herkunftsstelle',palette:['civicWall','copperDark']},
+  registry:{name:'Amt für Herkunftsbereinigung',palette:['civicWall','green']},
+  nameFiles:{name:'Namensregister',palette:['archiveWall','green']},
+  chapel:{name:'Kapelle der zweiten Geburt',palette:['riteWall','copperDark']},
+  ritesPass:{name:'Leitungsweg · Ritenstelle',palette:['fineStone','copperDark']},
+  tasting:{name:'Prüfstube für Bier und Bekenntnis',palette:['archiveWall','copperDark']}
 };
 export const RITE_LIGHTS={
   ritesAccess:[[-17.49,54.89,0xd0dac9,16,5.2],[-17.20,56.55,0xc49e70,12,5.4]],
@@ -103,7 +103,7 @@ export function fitRiteWing(T,kit,id,art){
     rod('brass',f(0,0,.019),f(0,0,.053),.024);
   }
   for(const [i,[x,z]] of RITE_LIGHTS[id].entries()){
-    if(id==='chapel'&&i===1)continue;
+    if(id==='chapel')continue;
     luminaire(x,z,id==='nameFiles'||i===2&&id==='registry'?'cold':id==='ritesAccess'&&i===1?'red':'ivory');
   }
 
@@ -155,7 +155,8 @@ export function fitRiteWing(T,kit,id,art){
       }
       put('gunmetal',x,2.761,z,1.84,.080,.102);
       put('gunmetal',x,1.413,z,1.77,.053,.098);
-      put('frost',x,2.128,z,1.741,1.185,.046);
+      put('counterGlass',x,1.993,z,1.741,.927,.032);
+      put('frost',x,2.587,z,1.741,.241,.046);
       put('frost',x-.523,1.236,z,.692,.302,.043);
       put('frost',x+.523,1.236,z,.692,.302,.043);
       put('brass',x,1.065,z-.173,.361,.028,.48);
@@ -222,8 +223,6 @@ export function fitRiteWing(T,kit,id,art){
       [.733,.758],[.643,.645],[.510,.604],[.248,.574],[0,.573]],36);
     obj('fineStone',basin,x,Y,z,1,1,1);
     cyl('wetRite',x,.697,z,.695,.025);
-    cyl('riteGlow',x,.713,z,.167,.005);
-    for(const r of [.302,.448,.601])obj('cold',wheel,x,Y+.711,z,r,r,.024,flat);
     obj('copper',wheel,x,Y+.795,z,.834,.834,.179,flat);
     for(let i=0;i<11;i++){
       const angle=i*2*pi/11,c=Math.cos(angle),s=Math.sin(angle);

@@ -4,7 +4,7 @@ import {WARD_CHAIR,WARD_CHART} from './lab-ward-layout.js';
 import {biesPerformanceBoard} from './lab-bies-display.js';
 
 const {floor:Y,ceiling:C}=LAB,pi=Math.PI;
-export const INFIRMARY={name:'Behandlungsstation',palette:['labTileWall','green'],tiles:['concrete','labFloorPatch'],tile:.71};
+export const INFIRMARY={name:'Behandlungsstation',palette:['labTileWall','green']};
 export const INFIRMARY_LIGHTS=[
   [-18.96,41.93,0xd2b69c,11,6.8],[-23.44,45.25,0xa2bfad,15.5,7.4],
   [-16.79,46.30,0xc4d5cb,15,6.9],[-24.02,49.90,0xffd8b5,22,6.1],

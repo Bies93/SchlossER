@@ -1,3 +1,5 @@
+import {stage} from './hopfenamt-stage.js';
+import {stairDetails} from './cellar-trim.js';
 import {architectureKit} from './architecture-kit.js';
 import {LAB,CLUB_STAIR as S,CLUB_FLOOR as F,CLUB_CEILING as C,clubStairY,clubStep,labLower} from './lab-layout.js';
 import {randomSource} from './surface-detail.js';
@@ -46,6 +48,7 @@ export function hopStair(T,root,world,materials){
     world.box(S.foot,Math.min(z,z-side*.10),S.top,Math.max(z,z-side*.10),p=>labLower(p.y)&&Math.abs(p.y-clubStairY(p.x))<1.25);
   }
   // Both landings already own the lintels above this inclined lining.
+  stairDetails(kit,'clubStair');
   kit.flush('II. UG · Gegentreppe');g.dispose();
 }
 
@@ -202,9 +205,9 @@ export function hopClub(T,kit){
   bx('darkWood',16.65,.61,-16.33,3.92,1.22,.89);solid(16.65,-16.33,3.95,.92);
   bx('gunmetal',16.65,1.24,-16.33,4.01,.080,.97);
   for(let j=0;j<13;j++){
-    const x=14.95+j*.283, h=.18+.53*Math.abs(Math.sin(j*.74));
-    bx('brass',x,.63,-15.871,.092,.86,.024);
-    bx(j%3?'cold':'tintedBulb',x,.26+h/2,-15.85,.029,h,.016);
+    const x=14.95+j*.283;
+    bx('brass',x,.63,-15.871,.231,.90,.024);
+    bx('gasket',x,.665,-15.85,.215,.841,.016);
   }
   for(const x of [15.49,17.82]){
     bx('wood',x,1.324,-16.33,.90,.088,.65);cyl('iron',x,1.383,-16.33,.258,.038);cyl('brocade',x,1.406,-16.33,.084,.006);
@@ -285,10 +288,17 @@ export function hopClub(T,kit){
     dummy.scale.set(.034+rng()*.042,.021+rng()*.029,1);dummy.updateMatrix();
     scatter.setMatrixAt(i,dummy.matrix);scatter.setColorAt(i,new T.Color(i%3?0xb8e8ff:0xffaac2));
   }
+  const meter=stage(T,kit,{bx,cyl,bar,tor,ball});
   const animate=danceLights(T,root,{bar,bx,cyl}),still=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const guests=clubGuests(T,root,hit,F,still);
+  let time=0;
   root.add(scatter);root.userData.turn=(dt,visitor,beat)=>{
-    if(!still){globe.rotation.y+=dt*.28;scatter.rotation.y-=dt*.14;animate(dt);}
+    if(!still){
+      time+=dt;
+      const pulse=beat??time*(128*44100/2454261);
+      globe.rotation.y+=dt*.28;scatter.rotation.y-=dt*.14;
+      animate(dt,pulse);meter(pulse);
+    }
     guests(dt,visitor,beat);
   };
   bar('iron',16.60,3.44,-11,16.60,C-F,-11,.022);

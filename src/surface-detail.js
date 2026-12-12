@@ -14,7 +14,7 @@ export function sharedSet(T,kind,size){
 }
 
 export function repeatSet(T,kind,size=512) {
-  const rng=randomSource({lawn:41,grit:309,bark:88,setts:166,plaster:481,wood:803,fineOak:672,tile:311,enamel:404,labTile:461,canvas:318,bedrock:809,stairStone:567,soilCrumb:833,galleryStone:497,galleryLime:403,cutMetal:721}[kind]);
+  const rng=randomSource({lawn:41,grit:309,bark:88,setts:166,plaster:481,wood:803,fineOak:672,tile:311,enamel:404,labTile:461,canvas:318,bedrock:809,stairStone:567,soilCrumb:833,galleryStone:497,galleryLime:403,cutMetal:721,cellarLime:674,cellarTerrazzo:1337,cellarStone:989,cellarWeave:480}[kind]);
   const field=n=>Float32Array.from({length:n*n},rng);
   const grids=[8,24,64].map(n=>[n,field(n)]);
   const noise=(i,x,y)=>{
@@ -75,6 +75,31 @@ export function repeatSet(T,kind,size=512) {
       const oxidation=clamp((a*.31+b*.61+c*.19-.12)*2.7,0,.46);
       const v=233+a*9+b*10+f*4+s-oxidation*35;
       write(x,y,v+3,v+1,v-1,.12+b*.023+c*.016+s*.014,124+oxidation*160+s*6);
+    } else if(kind==='cellarStone'){
+      // Dressed sandstone, uneven mortar beds and flaked leading edges.
+      const v=y/size*6,row=Math.floor(v),u=x/size*3+(row%2)*.5,col=Math.floor(u)%3;
+      const seam=Math.min(2*Math.abs(u-Math.round(u)),Math.abs(v-Math.round(v)))+.018*b+.017*c;
+      const face=clamp((seam-.007)*26,0,1),block=Math.sin(row*17+col*28);
+      const pit=clamp((b*.42+c*.66+f*.23-.30)*5,0,.68);
+      const tone=194+block*13+a*24+b*17+c*14+f*16-pit*44;
+      const v0=lerp(119+c*26,tone,face);
+      write(x,y,v0+12*face,v0+3,v0-7*face,.20*face+a*.06+c*.043+f*.064-pit*.09,226-face*17+pit*30+c*18);
+    } else if(kind==='cellarTerrazzo'){
+      const fleck=clamp((Math.abs(c*.65+f*.82)-.34)*6,0,1);
+      const vein=Math.sin((x*4/size+y*2/size+a*.47+b*.11)*Math.PI*2);
+      const v=211+a*23+b*14+c*9+f*12+Math.sign(c)*fleck*35-14*Math.exp(-Math.abs(vein)*19);
+      write(x,y,v+4,v+1,v-3-fleck*5,.08+a*.02+c*.03+f*.024+fleck*.028,176+b*30+a*34+f*13-fleck*23);
+    } else if(kind==='cellarLime'){
+      const drag=noise(1,x,y*.25)*.15;
+      const wash=clamp((a*.57+b*.47+c*.16+drag*Math.sin(2*Math.PI*y/size)**2-.18)*3,0,.65);
+      const chip=clamp((b*.22+c*.57+f*.32+wash*.27-.35)*7,0,.86);
+      const v=222+a*17+b*13+c*10+f*9-wash*29-chip*31;
+      write(x,y,v+5,v-wash*8,v-2-wash*15,.12+b*.035+c*.035+f*.039-chip*.139-wash*.05,214+wash*25+f*21);
+    } else if(kind==='cellarWeave'){
+      const u=x/size,v=y/size,twill=Math.sin(Math.PI*128*(u+v))*.45+Math.sin(Math.PI*96*u)*Math.cos(Math.PI*96*v);
+      const stripe=Math.min(Math.abs(u*4-Math.round(u*4)),Math.abs(v*4-Math.round(v*4)));
+      const t=211+a*13+b*8+f*9+twill*14+(stripe<.032?19:stripe<.067?-18:0);
+      write(x,y,t+5,t,t-4,.12+twill*.037+f*.021+b*.05,221+twill*11+f*18);
     } else if(kind==='labTile'){
       // Six by eight tile faces per shared 1.42 m repeat.
       const u=x/size*6,v=y/size*8,col=Math.floor(u),row=Math.floor(v),px=u-col,py=v-row;
@@ -176,7 +201,7 @@ export function repeatSet(T,kind,size=512) {
       }
     }
   }
-  const strength={lawn:1.75,grit:1.68,bark:1.8,setts:2.7,plaster:1.02,wood:1.10,fineOak:.92,tile:1.4,enamel:1.45,labTile:1.25,canvas:1.19,bedrock:2.01,stairStone:2.22,soilCrumb:2.36,galleryStone:1.72,galleryLime:1.29,cutMetal:.95}[kind];
+  const strength={lawn:1.75,grit:1.68,bark:1.8,setts:2.7,plaster:1.02,wood:1.10,fineOak:.92,tile:1.4,enamel:1.45,labTile:1.25,canvas:1.19,bedrock:2.01,stairStone:2.22,soilCrumb:2.36,galleryStone:1.72,galleryLime:1.29,cutMetal:.95,cellarLime:1.55,cellarTerrazzo:1.25,cellarStone:1.79,cellarWeave:1.42}[kind];
   const sample=(x,y)=>height[(y+size)%size*size+(x+size)%size];
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const a=(sample(x-1,y)-sample(x+1,y))*strength,b=(sample(x,y-1)-sample(x,y+1))*strength;

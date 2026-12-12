@@ -1,3 +1,4 @@
+import {cellarWardrobe} from './cellar-wardrobe.js';
 import {portraitFinish} from './portrait.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {NPCS} from './npc-lines.js';
@@ -44,7 +45,7 @@ const wear={
   clubVeit:{cloth:0xe2c697,hair:0xb1a398},
   orbPriest:{skin:0xc3b6a1,hair:0xb8adb0,weather:.59},
   niklas:{skin:0xf7ece3},
-  labAuer:{weather:.12},labHedwig:{weather:.08},labSepp:{weather:.27},
+  labAuer:{weather:.18,hair:0xa99a89},labHedwig:{weather:.16,hair:0x9e785d},labSepp:{weather:.29,hair:0xa89b8c},
   labPrisoner:{palette:[0x53534a,0x8c795a,0xa18c65],hair:0x53483f,weather:.49},
   labPatient:{hair:0xd9b770,shoe:0x26272a,weather:.12},
   labOrderly:{palette:[0x333d3c,0x536b61,0xb6b49a],hair:0x433931,weather:.11},
@@ -105,7 +106,7 @@ function personalize(T,lib,id,base,eyeY){
   if(/Helm|Cap|RitualCloth|FieldBelt|FieldJacketHem|LabCoatSkirts|Apron/.test(m.name))m.side=T.DoubleSide;
   if(skin||cloth||field||ritual||copperHair||blondHair||grey&&(hair||brow)){
     m.customProgramCacheKey=()=> 'schlosser-humans-4-'+(skin?'skin':'cloth')+
-      (field||formal||ritual||staff||visitorColors||festival||grey||copperHair||blondHair?'-'+id+m.name:(skin&&p.decay)||freckles||jakeScalp?'-'+id:'-'+(p.weather??0));
+      (field||formal||ritual||staff||cloth&&id.startsWith('club')||visitorColors||festival||grey||copperHair||blondHair?'-'+id+m.name:(skin&&p.decay)||freckles||jakeScalp?'-'+id:'-'+(p.weather??0));
     m.onBeforeCompile=sh=>{
       sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 castP;')
         .replace('#include <begin_vertex>','#include <begin_vertex>\ncastP=position;');
@@ -209,11 +210,12 @@ function personalize(T,lib,id,base,eyeY){
           float front=smoothstep(.075,.119,castP.z);
           float placket=front*(1.-smoothstep(.003,.008,abs(ax-.013)))*smoothstep(1.07,1.15,height)*(1.-smoothstep(1.43,1.46,height));
           float lap=(1.-smoothstep(.003,.010,abs(ax-(.044+(1.45-height)*.35))))*smoothstep(1.34,1.39,height)*front;
-          float buttons=front*exp(-pow((ax-.002)*310.,2.))*exp(-pow((fract((height-1.04)*14.)-.5)*7.,2.))*smoothstep(1.09,1.17,height)*(1.-smoothstep(1.39,1.44,height));
+          float buttons=front*exp(-pow(abs(ax-.002)*310.,2.))*exp(-pow(abs(fract((height-1.04)*14.)-.5)*7.,2.))*smoothstep(1.09,1.17,height)*(1.-smoothstep(1.39,1.44,height));
           vec3 shirt=vec3(.039,.043,.052)*(1.+.23*fold+.13*weave);
           vec3 pants=vec3(.025,.026,.029)*(1.+.19*fold+.09*weave);
           diffuseColor.rgb=mix(pants,shirt,top)+vec3(.018,.018,.024)*(placket*.58+lap*.42+buttons*.62);
         `:''}
+        ${cloth?cellarWardrobe(id):''}
         ${team?`
           float yy=castP.y, xx=abs(castP.x);
           float jersey=max(smoothstep(.86,1.008,yy),smoothstep(.195,.225,xx)*smoothstep(.86,.99,yy));
@@ -643,6 +645,36 @@ export function createHuman(T,id='base'){
     }
     face(t,job.length,speech,.08,0,glance);
   }
+  // The three standing workstations have different approach distances and
+  // counter heights. Retract the hands before pivoting toward a visitor.
+  function cellarWork(t,job,glance,speech,attention,pivot){
+    const cook=job==='cook',records=job==='registry';
+    const cycle=frac(t/(cook?3.72:records?5.7:4.6)+characterPhase),wave=sin(t*1.52);
+    const reach=smoothUnit((cycle-.12)/.24)*(1-smoothUnit((cycle-.61)/.23));
+    const armFree=clamp(attention*1.45),engaged=1-armFree;
+    const turn=Math.min(1,Math.abs(pivot)*.54);
+    const lift=smoothUnit((cycle-.25)/.15)*(1-smoothUnit((cycle-.52)/.19));
+    const nod=.027*sin(t*4.8)*attention;
+    const gesture=smoothUnit(speech*3.1)*(.5+.5*sin(t*2.7));
+    torso(.027*wave+.013*reach,-.035-.016*turn,.039*engaged,
+      (.143+.047*reach)*engaged+.018,.062*wave+.18*glance,.019*wave,t,glance,.194*engaged+nod);
+    for(const [j,s] of ['l','r'].entries()){
+      const sign=j?-1:1,ankle=read('foot_'+s);
+      const shift=turn*clamp(sign*sin(t*11.7));
+      solve(LIMB[s].leg,ankle.x*1.05,ankle.y+shift*.047,ankle.z+sign*.046,.16*sign,0,1);
+      foot('foot_'+s,-shift*.11,sign*.109);
+      const workX=cook?sign*.132+(j?.031*sin(t*5.2):0):sign*.159+reach*(j?.09:-.048);
+      const workY=(cook?1.11:1.074)+(j?lift*(cook?.058:.106):.009*wave);
+      const workZ=cook?.537+.052*reach:records?.516+.063*reach:.453+.074*reach;
+      const active=j===1?gesture:.014;
+      solve(LIMB[s].arm,mix(workX/size,sign*(.233+active*.032),armFree),
+        mix(workY/size,hipsY-.123+.38*active,armFree),
+        mix((workZ+(j?.029:-.038))/size,.086+.212*active,armFree),sign*.79,-.56,-.63);
+      rot('hand_'+s,.18*engaged+.09*wave+.19*active,sign*(.14+.26*active),.18*sign);
+      curl(s,.35+engaged*(j?.28+.12*lift:.12)+.074*wave);
+    }
+    face(t,cook?2.36:records?3.41:1.25,speech,.037,cook?.12*attention:.02,glance);
+  }
   function infoPose(t,part,glance=0,talk=0){
     const cycle=frac((t+part*1.88)/(part===1?6.8:8.2)),sm=T.MathUtils.smoothstep;
     const gesture=(sm(cycle,.13,.28)-sm(cycle,.51,.70))*(part===1?1-.76*talk:1),
@@ -675,7 +707,9 @@ export function createHuman(T,id='base'){
     const nib=pencil.position.clone().applyQuaternion(penQ).addScaledVector(shaft,-.089).multiplyScalar(size);
     right.socket.add(pencil);
     return (t,chart,glance=0,talk=0)=>{
-      const stroke=(t%5.4)/1.8,writing=1-clamp(talk*2.5),line=Math.floor(stroke),p=stroke-line;
+      const stroke=(t%5.4)/1.8;
+      const pause=smoothUnit((stroke-2.59)/.18)*(1-smoothUnit((stroke-2.85)/.15));
+      const writing=1-clamp(talk*1.21+Math.abs(glance)*.48+pause*.73),line=Math.floor(stroke),p=stroke-line;
       const sweep=clamp(p/.78),back=clamp((p-.78)/.22),reset=back*back*(3-2*back);
       const cursorX=mix(-.027,.037,sweep)-.064*reset;
       const cursorZ=.027-mix(line,(line+1)%3,reset)*.038+sin(t*19)*.005*(1-back);
@@ -698,16 +732,20 @@ export function createHuman(T,id='base'){
   function wardSeat(t,seat,glance=0,talk=0,patient=false){
     const home=(seat+.108)/size,pulse=patient?clamp(talk):0,breath=sin(t*2.3);
     torso(.006*breath,home-hipsY+.003*breath,patient?-.039:.007,
-      patient?.007-.22*pulse:.14,.021*sin(t*.78),pulse*.026*breath,t,glance,patient?.020-.24*pulse:.194-.14*talk);
+      patient?.007-.22*pulse:.155+.026*sin(t*1.72)-.06*Math.abs(glance),
+      .021*sin(t*.78)+glance*.123,pulse*.026*breath,t,glance,
+      patient?.020-.24*pulse+.028*sin(t*.89):.211-.14*talk-.145*Math.abs(glance)+.04*breath);
     for(const [i,s] of ['l','r'].entries()){
       const side=i===0?1:-1,ankle=read('foot_'+s);
       solve(LIMB[s].leg,side*(patient?.136:.116)/size,ankle.y,
         ankle.z+(patient?.31:.338)+side*.023,side*.19,0,1);
       foot('foot_'+s,0,side*.13);
-      const up=patient?pulse*.014:talk*.011;
+      const fidget=.5+.5*sin(t*2.18+side*.88);
+      const up=patient?pulse*.014:.011*talk+.017*fidget;
+
       solve(LIMB[s].arm,side*(patient?.324:.147)/size,
-        (patient?seat+.333+up:seat+.164+up)/size,(patient?.111:.262)/size,side*.74,-.48,-.61);
-      rot('hand_'+s,patient?.18:.40,side*.14,side*.10);curl(s,patient?.47+pulse*.44:.39);
+        (patient?seat+.333+up:seat+.164+up)/size,(patient?.111:.258+.021*fidget)/size,side*.74,-.48,-.61);
+      rot('hand_'+s,patient?.18:.40,side*.14,side*.10);curl(s,patient?.47+pulse*.44+.058*breath:.33+.30*fidget);
     }
     face(t,patient?5.86:4.81,talk,.02,0,glance,pulse*.37);
   }
@@ -1066,30 +1104,40 @@ export function createHuman(T,id='base'){
   }
   // Each dance describes hips, a planted/raised foot and authored hand paths.
   // Shared loop phase comes from WebAudio, never from simulated kick lights.
-  function dance(t,beat,style,look=0,activity=1){
-    const b=beat*Math.PI,w=beat*tau,s=sin(b),c=cos(b),d=sin(w),q=activity,
-      step=style===4?.05:style===1?.14:.114;
-    const shift=q*step*(style===2?sin(b*.5):s),tilt=q*.10*s;
+  function dance(t,beat,style,look=0,activity=1,feet){
+    const b=beat*Math.PI,w=beat*tau,s=sin(b),c=cos(b),d=sin(w),q=activity;
+    // The musical loop is 128 beats. Alternate a main and a response phrase
+    // without discontinuities at either the dance step or the loop boundary.
+    const reply=smoothUnit(.5-.5*cos(b*.125+style*Math.PI*.5));
+    const accent=(.5+.5*cos(w-.37))**3,rock=sin(b-.47),roll=sin(b*.5+style);
+    const step=style===4?.047:style===1?.107:.095;
+    const shift=q*step*(style===2?sin(b*.5-.27):rock),tilt=-q*(.083*rock+.037*roll);
     body.rotation.set(0,0,0);body.position.y=0;
-    torso(shift,-.032-q*.043*(.5-.5*cos(w)),style===3?.026*d:0,
-      style===4?.05:.022+q*.11*sin(b+.8),q*.20*c,tilt,t,look,.038*d*q);
+    torso(shift,-.031-q*(.033+.032*cos(w-.79)+.014*accent),q*(style===3?.036*d:.017*roll),
+      .031+q*(style===4?.048:.074)*sin(b+.8)+q*.026*accent,
+      q*(.171*cos(b-.36)+.101*roll),tilt,t,look+.072*q*roll,.026*d*q+.033*q*accent);
     for(const [j,side] of ['l','r'].entries()){
-      const sign=j===0?1:-1,ankle=read('foot_'+side),cycle=(beat+j)/2,
-        a=clamp((frac(cycle)-.55)/.45),swing=a*a*(3-2*a),up=sin(Math.PI*a)*q,
-        travel=(Math.floor(cycle)%2?1:-1)*(swing*2-1)*q,
-        sideStep=travel*(style===2?.092:style===1?.065:.038);
-      solve(LIMB[side].leg,ankle.x*.92+sideStep,ankle.y+up*(style===4?.021:.065),
-        ankle.z+travel*sign*(style===3?.14:style===0?.071:style===4?.02:.047),.16*sign,0,1);
-      foot('foot_'+side,-.10*up);
-      let x=sign*.28,y=hipsY-.12,z=.16;
-      if(style===0){x=sign*(.28+.06*c*sign);y+=q*(.19+.19*sign*s);z+=q*(.14+.14*sign*c);}
-      if(style===1){const up=clamp(.5+.5*s*sign);x+=q*sign*(.135+.06*d);y+=q*(.12+.68*up**2);z+=q*.11*cos(b+.8);}
-      if(style===2){x+=q*sign*(.11+.09*cos(b+sign));y+=q*(.25+.13*d*sign);z+=q*(.24+.11*s*sign);}
-      if(style===3){x+=q*sign*.11*s;y+=q*(.25+.18*clamp(sign*c));z+=q*(.19+.21*sign*s);}
-      if(style===4){x=sign*(.24+.024*s);y+=q*(.18+.075*s*sign);z+=q*.15;}
-      solve(LIMB[side].arm,x,y,z,sign*.78,-.53,-.63);curl(side,style===1?.24:.49);
+      const sign=j===0?1:-1,ankle=read('foot_'+side),cycle=(beat+j)/2;
+      const a=clamp((frac(cycle)-.54)/.46),swing=smoothUnit(a),up=sin(Math.PI*swing)*q;
+      const travel=(Math.floor(cycle)%2?1:-1)*(swing*2-1)*q;
+      const sideStep=travel*(style===2?.091:style===1?.063:.034);
+      const X=ankle.x*1.03+sideStep,Z=ankle.z+travel*sign*(style===3?.134:style===0?.077:style===4?.02:.047);
+      solve(LIMB[side].leg,X,ankle.y+up*(style===4?.027:style===3?.098:.073),Z,.16*sign,0,1);
+      foot('foot_'+side,-.16*up,sign*(.09+.18*up));
+      if(feet)feet[j].set(X*size,Z*size+.061,up);
+      const wave=sin(b-.57+sign*.16),back=cos(b-.49),flare=reply*(.5+.5*wave*sign);
+      let x=sign*.242,y=hipsY-.12,z=.096;
+      if(style===0){x+=q*(.104*sign+.156*back);y+=q*(.281+.212*sign*wave+.226*flare);z+=q*(.196+.106*sign*back);}
+      if(style===1){const raise=clamp(.5+.5*wave*sign);x+=q*sign*(.092+.069*d);y+=q*(.178+(.637+.229*reply)*raise**2);z+=q*(.084+.117*cos(b+.8));}
+      if(style===2){x+=q*sign*(.086+.083*cos(b+sign));y+=q*(.331+.123*d*sign+.092*reply);z+=q*(.234+.105*wave*sign);}
+      if(style===3){x+=q*sign*(.064+.102*wave);y+=q*(.248+.192*clamp(sign*back));z+=q*(.168+.156*sign*wave+.092*reply);}
+      if(style===4){x+=q*sign*(.051+.047*wave);y+=q*(.19+.106*wave*sign+.131*flare);z+=q*(.165+.071*back*sign);}
+      solve(LIMB[side].arm,x,y,z,sign*.78,-.53,-.63);
+      rot('hand_'+side,.105+q*.17*sin(b-1.),sign*.131,sign*q*.145*cos(b-.87));
+      curl(side,style===1?.94:.48+.144*q*wave);
+      if(style===1)for(let k=1;k<=3;k++)rot('index_0'+k+'_'+side,.037,sign*.023,0);
     }
-    face(t,style+1,0,0,style===4?.21:.28+.13*c,look);
+    face(t,style+1,.037*accent*q,0,style===4?.192:.23+.123*c,look);
   }
   function altarWork(t,attention=0,look=0){
     const work=1-attention,stroke=sin(t*3.8)+.26*sin(t*7.6+.46),shift=sin(t*1.6);
@@ -1343,7 +1391,7 @@ export function createHuman(T,id='base'){
     return Number.isFinite(nearest)?nearest*side:null;
   }
   pose(0,0,0,0,0,0,.2);
-  const rig={actor,festivalPalm:festHands?.[1].hand.socket,pose,dance,altarWork,deskWork,infoPose,archivePose,chartPose,wardSeat,visitorPose,factoryPose,tavernPose,festivalPose,greyPose,vialSocket:vialGrip?.socket,counterPose,counterMount,chairPose,tankPose,meditate,grip,walk,run,groundedY,npcInfo,reaction,reactionTick,isReacting,controllable,alive,chokePose,
+  const rig={actor,festivalPalm:festHands?.[1].hand.socket,pose,dance,altarWork,deskWork,cellarWork,infoPose,archivePose,chartPose,wardSeat,visitorPose,factoryPose,tavernPose,festivalPose,greyPose,vialSocket:vialGrip?.socket,counterPose,counterMount,chairPose,tankPose,meditate,grip,walk,run,groundedY,npcInfo,reaction,reactionTick,isReacting,controllable,alive,chokePose,
     boxPose,atStation:()=>alive()&&!npcInfo?.hostile,
     resetBoxPose(){pose(0,0,0,0,0,0,.2);neutralHand('l');neutralHand('r');},
     resetGhoulPose(){

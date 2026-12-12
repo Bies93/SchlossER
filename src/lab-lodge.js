@@ -1,3 +1,5 @@
+import {bedding,quarters} from './cellar-quarters.js';
+import {stairDetails} from './cellar-trim.js';
 import {architectureKit} from './architecture-kit.js';
 import {LAB,LAB_CELLS,LODGE_RUN,labLower} from './lab-layout.js';
 import {SOUTH_HATCH} from './palace-openings.js';
@@ -5,13 +7,13 @@ import {randomSource} from './surface-detail.js';
 
 const {floor:Y,top,ceiling:C}=LAB,pi=Math.PI,flat=-pi/2;
 export const LODGE_ROOMS={
-  southVest:{name:'Wohntrakt B–Süd · Schleuse',palette:['fineStone','green'],tiles:['concrete','labFloorPatch']},
-  southSpine:{name:'Wohntrakt B–Süd · Flur',palette:['archiveWall','copperDark'],tiles:['ceramic','concrete']},
-  southBarracksA:{name:'Kaserne I · Frühschicht',palette:['civicWall','green'],tiles:['fineStone','labFloorPatch'],tile:.73},
-  southBarracksB:{name:'Kaserne II · Nachtschicht',palette:['archiveWall','copperDark'],tiles:['fineStone','vaultWall'],tile:.73},
-  southMess:{name:'Küche und Kantine',palette:['labTileWall','green'],tiles:['porcelain','ceramic'],tile:.59},
-  southPrivate:{name:'Betriebsliebe · Privatkammer',palette:['riteWall','logeCloth'],tiles:['vaultWall','fineStone'],tile:.70},
-  southShrine:{name:'Andacht · Der zweite Name',palette:['riteWall','copperDark'],tiles:['fineStone','vaultWall'],tile:.72}
+  southVest:{name:'Wohntrakt B–Süd · Schleuse',palette:['fineStone','green']},
+  southSpine:{name:'Wohntrakt B–Süd · Flur',palette:['archiveWall','copperDark']},
+  southBarracksA:{name:'Kaserne I · Frühschicht',palette:['civicWall','green']},
+  southBarracksB:{name:'Kaserne II · Nachtschicht',palette:['archiveWall','copperDark']},
+  southMess:{name:'Küche und Kantine',palette:['labTileWall','green']},
+  southPrivate:{name:'Betriebsliebe · Privatkammer',palette:['riteWall','logeCloth']},
+  southShrine:{name:'Andacht · Der zweite Name',palette:['riteWall','copperDark']}
 };
 export const LODGE_LIGHTS={
   southStair:[[25.67,-6.55,0xe9c29b,9,4.5,3.55],[28.49,-6.47,0xbacbb5,13,4.7,2.52],[30.39,-6.46,0xf4cd9b,16,5.2,1.17]],
@@ -51,6 +53,9 @@ export function lodgeStair(T,root,world,M,mount){
     world.box(x0+.03,a,end-.018,b,o=>o.y<top-.10&&o.y>Y-.26);
   }
   box('concrete',x1,end+.024,top-.155,top-.039,z0-.117,z1+.119);
+  // Close the gap between the landing lintel and the higher stair ceiling.
+  box('fineStone',end-.164,end+.016,C+.085,top-.084,z0,z1);
+  box('gunmetal',end-.17,end-.161,C+.053,C+.118,z0,z1);
   const xA=x0+.52,xB=end-.197,h=x=>Math.max(Y,top-LAB.riser*(x-x0)/LODGE_RUN)+.84;
   for(const z of [z0+.087,z1-.090]){
     rod('copperDark',[xA,h(xA),z],[xB,h(xB),z],.025);
@@ -66,6 +71,7 @@ export function lodgeStair(T,root,world,M,mount){
     box('ivory',x-.135,x+.133,h-.050,h+.050,z+.015,z+.030);
     for(const q of [-.126,-.042,.047,.131])box('iron',x+q-.007,x+q+.007,h-.075,h+.076,z+.028,z+.041);
   }
+  stairDetails(k,'southStair');
   k.flush('Wohntrakt · Kellertreppe, Fugen und Handlauf');
   mount(root,'entry',end-.184,2.63,mid,1.26,.284,-pi/2);
   pipe.dispose();
@@ -137,7 +143,16 @@ export function lodgeDressing(T,kit,id,mount){
   }
   function rug(x,z,w,d,m='logeCloth'){
     const A=x-w/2,B=x+w/2,E=z-d/2,F=z+d/2;
-    box(m,A,B,Y+.002,Y+.011,E,F);
+    const carpet=new T.PlaneGeometry(w,d,Math.ceil(w*11),Math.ceil(d*11));carpet.rotateX(-pi/2);
+    const uv=carpet.attributes.uv;
+    for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*w*.73,uv.getY(i)*d*.73);
+    const fabric=kit.materials[m].clone();fabric.vertexColors=true;
+    const rug=new T.Mesh(carpet,fabric);rug.position.set(x,Y+.011,z);rug.name='Loge · Webteppich';
+    rug.userData.cellarRug=true;root.add(rug);
+    for(const s of [-1,1])for(let i=0;i<20;i++){
+      const t=x+(i/19-.5)*(w-.286),z0=z+s*(d*.5-.135);
+      box('brocade',t-.012,t+.012,Y+.011,Y+.013,z0-.031,z0+.031);
+    }
     for(const Z of [E+.048,F-.058])box('brocade',A+.048,B-.048,Y+.0114,Y+.013,Z,Z+.009);
     for(const X of [A+.050,B-.058])box('brocade',X,X+.008,Y+.0131,Y+.014,E+.052,F-.053);
   }
@@ -166,9 +181,10 @@ export function lodgeDressing(T,kit,id,mount){
     frame('leafEdge',x,y+.013,z,w,.017,d,ry);
     mount(root,id,x,y+.023,z,w-.007,d-.009,ry,flat);
   }
+  if(id!=='southShrine')quarters(T,kit,id);
   for(const [i,[x,z]] of LODGE_LIGHTS[id].entries()){
     if(id==='southPrivate')lantern(x,i===1?2.66:2.93,z,i===1?1:2,true);
-    else if(id==='southShrine')lantern(x,3.03,z,i===0?0:1,true);
+    else if(id==='southShrine')continue;
     else kit.luminaire(x,z,id==='southBarracksB'&&i===0?'red':i%2===1&&id!=='southMess'?'cold':'ivory');
   }
 
@@ -201,8 +217,8 @@ export function lodgeDressing(T,kit,id,mount){
     stain(34.90,1.79,-14.16,.78,1.86,-pi/2,0);
   }
 
-  function bunk(x,z,ide,night=false){
-    const top=[.455,1.767],F=z+.85,mat=night?'slateBlue':'green';
+  function bunk(x,z,ide){
+    const top=[.455,1.767],F=z+.85;
     for(const q of [-.431,.431])for(const b of [-1.012,1.012]){
       bar('gunmetal',x+q,.029,z+b,x+q,2.23,z+b,.030);
       round('gasket',x+q,.047,z+b,.045,.062);
@@ -212,14 +228,7 @@ export function lodgeDressing(T,kit,id,mount){
       frame('iron',x,h-.045,z,.938,.086,2.06);
       frame('infPad',x,h+.049,z,.867,.134,1.951);
       frame('infSheet',x,h+.114,z,.845,.040,1.92);
-      const t=(u,v)=>{
-        const U=(u-.50)*.826,s=v-.5;
-        const wrap=Math.max(0,(Math.abs(u-.5)-.447)*.32);
-        return P(x+U,h+.146+Math.cos(v*22+u*15)*.010-wrap,z-.928+v*1.415+Math.sin(u*13)*.012);
-      };
-      for(let n=0;n<11;n++)for(let j=0;j<8;j++)
-        k.quad(ide%3===0&&n===10?'brocade':mat,t(j/8,n/11),t(j/8,(n+1)/11),t((j+1)/8,(n+1)/11),t((j+1)/8,n/11),.44);
-      stamp('infSheet',V,x-.05,h+.173,z+.681,.298,.073,.170,0,.02*(ide%3-.9));
+      bedding(T,kit,x,z,h+.155,ide*2+(h>1?1:0));
       for(const dx of [-.359,.359])bar('edge',x+dx,h+.226,F-.12,x+dx,h+.226,F+.109,.014);
     }
     for(const u of [-.5,-.283])bar('edge',x+u,.045,F,x+u,1.858,F,.019);
@@ -229,7 +238,7 @@ export function lodgeDressing(T,kit,id,mount){
   if(id==='southBarracksA'||id==='southBarracksB'){
     const night=id==='southBarracksB';
     const ids=night?[21.12,23.05,24.96]:[19.67,21.65,23.64,25.64];
-    for(const [i,x] of ids.entries())bunk(x,z0+1.15,i+(night?4:0),night);
+    for(const [i,x] of ids.entries())bunk(x,z0+1.15,i+(night?4:0));
     for(const x of night?[20.18,21.11,22.04]:[18.69,19.62,20.55]){
       cupboard(x,z1-.337,.85,.59,1.94,pi,4,night?'slateBlue':'green');
     }
@@ -362,17 +371,8 @@ export function lodgeDressing(T,kit,id,mount){
     frame('brocade',x,1.333,z-1.107,2.13,.025,.078);
     for(const u of [-.892,-.706,-.462,-.230,0,.231,.468,.705,.888])
       stamp('brass',V,x+u,.994,z-1.057,.021,.021,.013);
-    // Broad folded cover, seams and paired pillows across a real mattress.
-    const cloth=(u,v)=>{
-      const a=(u-.5)*2.211,t=v-.5;
-      return P(x+a,.676+.028*Math.sin(u*24+v*21)+.012*Math.cos(v*27)
-        -Math.max(0,Math.abs(u-.5)-.449)*1.14,z+.89-t*1.75);
-    };
-    for(let i=0;i<17;i++)for(let j=0;j<17;j++)
-      k.quad(j===14?'brocade':'plum',cloth((j+1)/17,i/17),cloth((j+1)/17,(i+1)/17),
-        cloth(j/17,(i+1)/17),cloth(j/17,i/17),.36);
+    bedding(T,kit,x,z,.685,2,true);
     for(const s of [-1,1]){
-      stamp('infSheet',V,x+s*.531,.720,z-.777,.419,.111,.231,0,s*-.14);
       const Z=z-.731;
       frame('plum',x+s*.918,.744,Z,.376,.11,.23,s*.31);
     }

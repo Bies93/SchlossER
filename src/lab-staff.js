@@ -11,7 +11,7 @@ const roster={
   infirmary:[
     {id:'labAuer',job:'clinic',x:WARD_CHART.x-.049,z:50.74,yaw:Math.PI},
     {id:'labPatient',job:'patient',...WARD_CHAIR,x:WARD_CHAIR.x+.022},
-    {id:'labOrderly',job:'registry',x:-20.29,z:52.05,yaw:0}
+    {id:'labOrderly',job:'orderly',x:-20.29,z:52.05,yaw:0}
   ],
   registry:[{id:'labHedwig',job:'registry',x:-11.93,z:60.20,yaw:0}],
   southMess:[{id:'labSepp',job:'cook',x:33.61,z:-21.43,yaw:Math.PI*.5}]
@@ -35,10 +35,11 @@ export function labStaff(T,world){
     actor.name=d.name;actor.rotation.y=d.yaw;
     actor.position.set(d.x,npc.groundedY(LAB.floor),d.z);root.add(actor);
     const isPatient=d.job==='patient';
-    if(!d.seat)npc.npcInfo.shadow=contactShadow(T,root,d.x,LAB.floor+.007,d.z,.68,.60);
+    const advance=d.seat?.30:0;
+    npc.npcInfo.shadow=contactShadow(T,root,d.x+Math.sin(d.yaw)*advance,LAB.floor+.009,d.z+Math.cos(d.yaw)*advance,.68,.60);
     const t=d.id.length*.66;
     const motion=d.job==='clinic'?npc.chartPose(pencil()):null;
-    const a={...d,npc,motion,target:{id:d.id,action:'lab-talk',label:d.name+' ansprechen'},t,acc:0,gaze:0,chat:0,speechLength:0};
+    const a={...d,npc,motion,target:{id:d.id,action:'lab-talk',label:d.name+' ansprechen'},t,acc:0,gaze:0,chat:0,speechLength:0,turn:0,attention:0,pivot:0};
     a.speak=(duration=d.id==='labPrisoner'?5.48:isPatient?.63:3.4)=>{a.chat=a.speechLength=duration;};
     npc.npcInfo.speak=a.speak;
     pose(a);
@@ -54,23 +55,37 @@ export function labStaff(T,world){
       if(!active)return 0;
       const phase=limit(t/Math.max(.01,a.speechLength),1);
       return .94*Math.sin(Math.PI*phase)**.62*(.92+.08*Math.sin(phase*18));
-    })():active?.11+.16*Math.abs(Math.sin(a.t*14)):0;
+    })():active?(.13+.17*Math.abs(Math.sin(a.t*14)))*Math.min(1,a.chat*8)*(.74+.26*Math.cos(a.t*5.18)):0;
     if(a.seat)a.npc.wardSeat(a.t,a.seat,a.gaze,voice,a.job==='patient');
     else if(a.motion)a.motion(a.t,chart,a.gaze,voice);
-    else a.npc.deskWork(a.t,a.job,a.gaze,voice);
+    else a.npc.cellarWork(a.t,a.job,a.gaze,voice,a.attention,a.pivot);
   }
   const cue=a=>({id:a.id,name:a.name,line:a.line,at:a.npc.actor.position,speakFor:a.speak});
-  function update(room,p,dt){
+  function update(room,p,dt,visible){
     let changed=false;
-    for(const a of actors.get(room)??[]){
-      if(!a.npc.controllable()||!dt)continue;
-      const distance=Math.hypot(a.x-p.x,a.z-p.z);
-      if(distance>8.5)continue;
-      a.acc+=dt;if(a.acc<1/24)continue;
-      const step=a.acc;a.acc=0;a.t+=step;a.chat=Math.max(0,a.chat-step);
+    for(const [id,list] of actors)for(const a of list){
+      a.chat=room?Math.max(0,a.chat-dt):0;
+      if(!a.npc.controllable()||!dt||!visible?.has(id))continue;
+      const near=id===room,distance=Math.hypot(a.x-p.x,a.z-p.z);
+      if(distance>9.5&&!a.chat&&Math.abs(a.turn)<.01)continue;
+      a.acc+=dt;if(a.acc<1/(!near?12:distance<4?45:distance<7?24:12))continue;
+      const step=a.acc;a.acc=0;a.t+=step;
       const angle=Math.atan2(p.x-a.x,p.z-a.z)-a.yaw;
       const direction=Math.atan2(Math.sin(angle),Math.cos(angle));
-      a.gaze+=((a.chat>0?limit(direction,.92):0)-a.gaze)*(1-Math.exp(-step*6));
+      const active=a.chat>0;
+      const interest=active?1:!near?0:T.MathUtils.smoothstep(3.82-distance,0,1.71);
+      a.attention+=(interest-a.attention)*(1-Math.exp(-step*(interest>.5?4.6:2.4)));
+      if(!a.seat&&!a.motion){
+        // Keep the side of the turn stable when the player crosses directly behind the cook.
+        const yaw=Math.abs(direction)>2.70&&Math.abs(a.turn)>.3?Math.sign(a.turn)*Math.abs(direction):direction;
+        const to=limit(yaw,2.77)*T.MathUtils.smoothstep(a.attention,.32,.94)*.87;
+        const delta=limit((to-a.turn)*(1-Math.exp(-step*4.1)),step*2.61);
+        a.turn+=delta;a.pivot=delta/step;
+        a.npc.actor.rotation.y=a.yaw+a.turn;
+      }
+      const relative=Math.atan2(Math.sin(direction-a.turn),Math.cos(direction-a.turn));
+      const watch=a.attention*(a.motion&&!active?.61:1)*limit(relative,.94);
+      a.gaze+=(watch+.065*Math.sin(a.t*.82)*(1-a.attention)-a.gaze)*(1-Math.exp(-step*6));
       pose(a);changed=true;
     }
     return changed;

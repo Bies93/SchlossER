@@ -48,6 +48,19 @@ function swingDoor(T,root,world,M,x,z,span,{id,label,open,solid=false,utility=fa
   }else if(solid){
     box('iron',-.024,span+.018,.025,2.258,-.076,.076);
     for(const s of [-1,1]){
+      // Recessed inspection cover, folded kick plate and riveted edge bands.
+      const surface=(m,u,y,w,h,t,d)=>{
+        const a=s*t,b=s*(t+d);box(m,u-w/2,u+w/2,y-h/2,y+h/2,Math.min(a,b),Math.max(a,b));
+      };
+      surface('wardSteel',span/2,.276,span-.26,.19,.103,.015);
+      surface('gunmetal',span/2,1.752,.739,.399,.102,.017);
+      surface('iron',span/2,1.752,.682,.344,.119,.007);
+      surface('green',span/2,1.752,.646,.307,.126,.008);
+      surface('brass',span/2,1.798,.38,.032,.136,.021);
+      for(const u of [.129,span-.13]){
+        for(let i=0;i<8;i++)surface('wardSteel',u,.267+i*.242,.028,.028,.101,.019);
+      }
+      for(const u of [.34,span-.34])surface('gunmetal',u,.861,.063,.87,.099,.022);
       const sheet=s<0?[-.102,-.075]:[.075,.102];
       box('green',.041,span-.048,.092,2.187,...sheet);
       const edge=s<0?[-.124,-.101]:[.101,.124];

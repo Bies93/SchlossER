@@ -58,7 +58,6 @@ export function hopFinishes(T,materials){
   Object.assign(materials,{
     hopBrick:std({map:texture(brick,true),bumpMap:texture(relief,true,false),bumpScale:.031,roughness:.94}),
     hopTin:std({map:texture(tin,true),bumpMap:texture(press,true,false),bumpScale:.024,metalness:.30,roughness:.65}),
-    hopPaver:std({...sharedSet(T,'galleryStone',256),color:0xa19b89,roughness:.68}),
     hopOak:std({...oak,color:0xd0a474,roughness:.46}),hopVelvet:std({...cloth,color:0x984651,roughness:.90}),
     hopLabel:std({map:texture(atlas,false),roughness:.71}),
     hopGlass:std({color:0xd7eee9,transparent:true,opacity:.23,roughness:.16,depthWrite:false,envMapIntensity:.65}),

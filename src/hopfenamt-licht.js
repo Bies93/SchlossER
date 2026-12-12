@@ -36,12 +36,13 @@ export function danceLights(T,root,{bar,bx,cyl}){
       vertexShader:`varying vec2 q;varying vec3 norm;varying vec3 eye;void main(){q=uv;vec4 p=modelViewMatrix*vec4(position,1.);eye=-p.xyz;norm=normalMatrix*normal;gl_Position=projectionMatrix*p;}`,
       fragmentShader:`uniform vec3 ink;varying vec2 q;varying vec3 norm;varying vec3 eye;
       void main(){float edge=pow(abs(dot(normalize(norm),normalize(eye))),.63);
-      float power=(.032+.15*pow(q.y,1.3))*edge*smoothstep(0.,.24,q.y);
+      float shaft=.84+.16*pow(.5+.5*sin(q.x*62.83185),3.);
+      float power=(.054+.33*pow(q.y,1.42))*edge*shaft*smoothstep(0.,.24,q.y);
       gl_FragColor=vec4(ink,power);
       #include <colorspace_fragment>
       }`,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));
     veil.position.y=-.17;head.add(veil);
-    const pool=new T.Mesh(quad,new T.MeshBasicMaterial({map:glow,color,opacity:.39,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));
+    const pool=new T.Mesh(quad,new T.MeshBasicMaterial({map:glow,color,opacity:.57,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));
     pool.rotation.x=-pi/2;root.add(pool);
     rig.push({head,veil,pool,x,z});
   }
@@ -62,10 +63,10 @@ export function danceLights(T,root,{bar,bx,cyl}){
   }
   // Etched diamonds under smoked glass. One surface, with dark gaps matching
   // the real eight-by-seven tile grid. Don't light the grout or flash the room.
-  const dial={value:0},etch=new T.Mesh(new T.PlaneGeometry(6.4,5.81),new T.ShaderMaterial({
-    uniforms:{clock:dial},transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,blending:T.AdditiveBlending,
+  const dial={value:0},phase={value:0},etch=new T.Mesh(new T.PlaneGeometry(6.4,5.81),new T.ShaderMaterial({
+    uniforms:{clock:dial,beat:phase},transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,blending:T.AdditiveBlending,
     vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform float clock;varying vec2 v;
+    fragmentShader:`uniform float clock;uniform float beat;varying vec2 v;
     void main(){vec2 grid=v*vec2(8.,7.),q=fract(grid),p=2.*v-1.;
     vec2 d=min(q,1.-q);float edge=min(d.x,d.y);float aa=clamp(max(fwidth(grid.x),fwidth(grid.y)),.003,.15);
     float mask=smoothstep(.018-aa,.043+aa,edge);
@@ -74,12 +75,15 @@ export function danceLights(T,root,{bar,bx,cyl}){
     float line=(1.-smoothstep(.009,.027+aa,abs(diamond-.37)))*.036/(.036+aa);
     float border=1.-smoothstep(.046,.082+aa,edge);
     vec3 c=mix(vec3(.19,.78,.76),vec3(.91,.27,.48),smoothstep(-.7,.7,p.x+.2*sin(clock*.19)));
-    gl_FragColor=vec4(c,mask*(.035+wave*.085+(.15+.49*wave)*(line*.70+border*.80)));
+    float phrase=.5+.5*cos(beat*1.57079633-2.67*floor(grid.x)+.78*floor(grid.y));
+    float glow=pow(phrase,3.)*(.46+.15*cos(beat*3.14159265));
+    c=mix(c,vec3(.99,.48,.12),.36*glow);
+    gl_FragColor=vec4(c,mask*(.049+wave*.096+glow*.42+(.18+.51*wave)*(line*.77+border*.72)));
     #include <colorspace_fragment>
     }`}));
   etch.rotation.x=-pi/2;etch.position.set(16.60,F+.043,-11);etch.renderOrder=1;root.add(etch);
   pose(0);let time=0;
-  return dt=>{if(reduced)return;time+=dt;dial.value=time;pose(time);};
+  return (dt,beat)=>{if(reduced)return;time+=dt;dial.value=time;phase.value=beat;pose(time);};
 }
 
 // Facets reflect a local impression of the amber shelves, blue canopy and

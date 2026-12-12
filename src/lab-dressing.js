@@ -2,7 +2,7 @@ import {LAB} from './lab-layout.js';
 import {randomSource} from './surface-detail.js';
 
 const p=(x,y,z)=>[x,y,z],Y=LAB.floor;
-const wTile=256,hTile=144,cols=6,rows=16;
+const wTile=256,hTile=144,cols=8,rows=15;
 const fillBlock=(c,x,y,w,h,s)=>{c.fillStyle=s;c.fillRect(x,y,w,h);};
 
 // One atlas for hand-authored room signs, instrument faces and documents.
@@ -29,10 +29,23 @@ export function labGraphics(T){
     fillBlock(c,0,0,wTile,hTile,bg);
     c.strokeStyle=ink;c.lineWidth=1;
     c.strokeRect(6,6,244,132);c.strokeRect(9,9,238,126);
-    c.beginPath();c.moveTo(15,42);c.lineTo(241,42);c.stroke();
-    c.fillStyle=ink;c.font=style==='crt'?'bold 18px monospace':'bold 19px Georgia,serif';
-    c.fillText(head,15,33,224);c.font='11px monospace';
-    lines.forEach((s,i)=>c.fillText(s,16,64+i*18,224));
+    if(!lines.length){
+      c.textAlign='center';c.textBaseline='middle';c.fillStyle=ink;
+      c.font='bold '+(head.length<3?102:67)+'px Georgia,serif';c.fillText(head,128,76,215);
+      return;
+    }
+    const crt=style==='crt',short=lines.length===1;
+    const wash=c.createLinearGradient(0,0,0,144);
+    wash.addColorStop(0,crt?'#0000004a':'#ffffff21');wash.addColorStop(.4,'#ffffff00');wash.addColorStop(1,'#11141032');
+    c.fillStyle=wash;c.fillRect(10,10,236,124);
+    const rule=short?65:46;
+    c.beginPath();c.moveTo(15,rule);c.lineTo(241,rule);c.stroke();
+    c.textAlign='center';c.textBaseline='middle';c.fillStyle=ink;
+    c.font='bold '+(short?30:23)+(crt?'px monospace':'px Georgia,serif');
+    c.fillText(head,128,rule*.5+7,221);
+    const step=Math.min(short?46:32,82/lines.length);
+    c.font='bold '+(short?19:Math.min(15,step*.73))+'px monospace';
+    lines.forEach((s,i)=>c.fillText(s,128,(132+rule)*.5+(i-(lines.length-1)*.5)*step,220));
     c.fillStyle=style==='crt'?'#10180f36':'#1c211c1b';
     for(let i=0;i<(style==='crt'?36:86);i++)if(style==='crt')c.fillRect(8,i*4,239,1);
     else c.fillRect(7+i*107%242,7+i*67%129,i%4+1,1);
