@@ -1,3 +1,4 @@
+import {viewRanges} from './view-ranges.js';
 import {plantBatches} from './plant-batches.js';
 import {HALL,WINGS,PORTALS} from './palace-openings.js';
 
@@ -16,10 +17,11 @@ export function behindPalace(eye,box,through){
   return eye.y+(b.y-eye.y)*(b.y>eye.y?t:u)<13.4&&eye.y+(a.y-eye.y)*(a.y<eye.y?t:u)>.05;
 }
 
-export function surfaceVisibility(T,doors,player){
+export function surfaceVisibility(T,doors,player,cover){
   const portal=(x,z,w,d)=>new T.Box3(new T.Vector3(x-w,-.24,z-d),new T.Vector3(x+w,4.27,z+d));
   const west=portal(0,PORTALS.west.z,1.66,.62),east=portal(0,PORTALS.east.z,1.66,.62);
   const north=portal(-HALL.half,0,.49,1.7),south=portal(HALL.half,0,.49,1.7);
+  const ranges=viewRanges(T);
   const hidden=[],bounds=new WeakMap(),eye=new T.Vector3(),actorBox=new T.Box3();
   const pool=new T.Box3(new T.Vector3(-15,-.4,-59),new T.Vector3(15,12,-35));
   let frustum,through,closed,interior,enabled,shadow,mask,seeHall,seeNorth,seeSouth;
@@ -49,6 +51,12 @@ export function surfaceVisibility(T,doors,player){
     if(seeHall&&(eye.z>0?east:west).intersectsBox(b))return false;
     return behindPalace(eye,b,through);
   }
+  let checkStones=false;
+  function occluded(b){
+    // Fine-grained ranges can be visible through tiny gaps in window
+    // reveals and the archivolt. Keep the palace test at object granularity.
+    return !frustum.intersectsBox(b)||checkStones&&cover.hides(b);
+  }
   function rejectMesh(o,zone){
     if(o.children.length||!o.frustumCulled||o.isSkinnedMesh||o.geometry.morphAttributes.position)return false;
     if(zone==='hall'&&!seeHall||zone==='north'&&!seeNorth||zone==='south'&&!seeSouth)return true;
@@ -64,12 +72,13 @@ export function surfaceVisibility(T,doors,player){
       if(!visible)return true;
     }
     const pos=g.attributes.position;
-    if(!pos||pos.usage!==T.StaticDrawUsage)return false;
+    if(!pos||(pos.data??pos).usage!==T.StaticDrawUsage)return false;
+    const version=(pos.data??pos).version;
     let item=bounds.get(o);
-    if(!item||item.g!==g||item.version!==pos.version){
-      if(pos.version||!source.boundingBox)source.computeBoundingBox();
+    if(!item||item.g!==g||item.version!==version){
+      if(version||!source.boundingBox)source.computeBoundingBox();
       if(!source.boundingBox||source.boundingBox.isEmpty())return false;
-      item={g,version:pos.version,local:source.boundingBox.clone(),world:new T.Box3(),matrix:new T.Matrix4()};
+      item={g,version,local:source.boundingBox.clone(),world:new T.Box3(),matrix:new T.Matrix4()};
       item.matrix.elements[0]=NaN;bounds.set(o,item);
     }
     if(!o.matrixWorld.equals(item.matrix)){
@@ -101,21 +110,34 @@ export function surfaceVisibility(T,doors,player){
     if(enabled&&active&&o.isMesh&&!actor&&(!shadow||!o.castShadow)&&rejectMesh(o,zone)){
       hide(o);return;
     }
-    if(enabled&&!shadow&&o.userData.plantTile&&batches.collect(o)){
+    if(enabled&&!shadow&&active&&o.isMesh&&!actor&&
+       (!ranges.retain(o,occluded,revision)||o.userData.plantTile&&batches.collect(o,occluded,eye))){
       hide(o);return;
     }
     for(let i=0;i<children.length;i++)visit(children[i],zone,actor);
   }
-  let currentCamera,batches;
+  const lastView=new T.Matrix4(),lastProjection=new T.Matrix4();
+  let currentCamera,batches,revision=0,lastCover;
   return {
     begin,
     update(scene,camera){
-      batches??=plantBatches(T,scene);
+      if(!batches){
+        scene.traverse(ranges.prepare);
+        batches=plantBatches(T,scene);
+      }
+      checkStones=!!cover&&enabled&&!shadow&&!blocked(pool);
+      if(checkStones)cover.update(eye);
+      // Wind, water and NPCs still animate when the observer stands still.
+      // Object and portal checks still run on every frame.
+      if(lastCover!==checkStones||!lastView.equals(camera.matrixWorld)||!lastProjection.equals(camera.projectionMatrix)){
+        lastView.copy(camera.matrixWorld);lastProjection.copy(camera.projectionMatrix);
+        lastCover=checkStones;revision++;
+      }
       currentCamera=camera;visit(scene,null,false);batches.finish();
     },
     poolVisible(){return !enabled||!blocked(pool,null);},
     restore(){
-      batches?.restore();
+      ranges.restore();batches?.restore();
       for(let i=0;i<hidden.length;i++)hidden[i].visible=true;
       hidden.length=0;
     }

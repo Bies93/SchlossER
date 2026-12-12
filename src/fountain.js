@@ -1,4 +1,5 @@
 import {rainOnSurface} from './wet-surface.js';
+import {stoneCover} from './stone-cover.js';
 import {fountainMirror} from './fountain-mirror.js';
 import {fountainRelief} from './fountain-relief.js';
 import {LIGHTING} from './lighting.js';
@@ -33,7 +34,7 @@ export function makeFountain(T,scene,original,quest,humans){
   if(!basinFound)return {tick:()=>false,setPreset(){}};
   scene.add(group);
   const find=quest?addFountainFind(T,group,Y,quest):null;
-  addFountainCarving(T,group,original,CY,Y);
+  const cores=addFountainCarving(T,group,original,CY,Y);
   fountainRelief(T,group,original,CY,humans);
   const t={value:0}, lamps={value:0}, night={value:0}, tint={value:new T.Color(0xd8e7e4)};
   const lightSites=LAMP_SITES.filter(p=>Math.abs(p.x)<19&&p.z<-50&&p.z>-68).slice(0,2);
@@ -44,7 +45,7 @@ export function makeFountain(T,scene,original,quest,humans){
   edge.absarc(STADIUM,0,R,-Math.PI/2,Math.PI/2,false);edge.lineTo(-STADIUM,R);
   edge.absarc(-STADIUM,0,R,Math.PI/2,Math.PI*1.5,false);edge.closePath();
   const geo=new T.ShapeGeometry(edge,45);geo.rotateX(-Math.PI/2);
-  const mirror=fountainMirror(T,scene,Y,CY);
+  const mirror=fountainMirror(T,scene,Y,CY,cores);
   const surface=new T.MeshPhysicalMaterial({color:0x40655f,roughness:.168,metalness:0,ior:1.333,envMapIntensity:.74});
   surface.onBeforeCompile=s=>{
     rainOnSurface(s);
@@ -144,10 +145,10 @@ export function makeFountain(T,scene,original,quest,humans){
   const water=new T.Mesh(geo,surface);water.position.set(0,Y,CY);
   water.name='Becken · Wellen und Reflexion';water.receiveShadow=true;group.add(water);
 
-  function position(j,u){
+  function position(j,u,out=new T.Vector3()){
     const [x,z,dx,dz,h,lip]=streams[j];
     const y=lip?lip-(lip-Y-.01)*u*u:Y+.014+4*h*u*(1-u);
-    return new T.Vector3(x+dx*u,y,z+dz*u);
+    return out.set(x+dx*u,y,z+dz*u);
   }
   const jetMat=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time:t,tint},
     vertexShader:`varying vec2 v;varying vec3 N,V;void main(){v=uv;
@@ -232,14 +233,21 @@ export function makeFountain(T,scene,original,quest,humans){
   foam.computeBoundingSphere();foam.renderOrder=1;group.add(foam);
   const frustum=new T.Frustum(),vp=new T.Matrix4(),bounds=new T.Sphere(new T.Vector3(0,2,CY),17);
   let elapsed=0,last=null,lastPaint=-1;
+  // Drops never rotate. Keep their static scale and the homogeneous
+  // component in place instead of composing 438 full transforms per tick.
+  const dropPoint=new T.Vector3(),matrices=drops.instanceMatrix.array;
+  const radii=Float64Array.from({length:drops.count},(_,i)=>.006+.014*((i*31%97)/97));
+  for(let i=0;i<drops.count;i++)matrices[16*i]=matrices[16*i+10]=radii[i];
   function updateDrops(now){
     for(let i=0;i<drops.count;i++){
-      const j=i<294?i%2:i%streams.length, u=(now*(j<2?.56:1.19)+i*.6180339)%1;
-      const p=position(j,u),phase=i*2.39896+u*3.6,k=Math.sin(u*Math.PI)*(j<2?.09+.33*u:.105);
-      if(j<2)p.y-=.91*Math.sin(u*Math.PI)*((i*73%101)/101)**2;
-      p.x+=Math.sin(phase)*k;p.z+=Math.cos(phase*1.57)*k;p.y+=(Math.sin(phase*3.7)*.11)*Math.sin(u*Math.PI);
-      dummy.position.copy(p);
-      const r=.006+.014*((i*31%97)/97);dummy.scale.set(r,r*(1.11+u*1.24),r);dummy.updateMatrix();drops.setMatrixAt(i,dummy.matrix);
+      const j=i<294?i%2:i%streams.length,u=(now*(j<2?.56:1.19)+i*.6180339)%1;
+      const p=position(j,u,dropPoint),phase=i*2.39896+u*3.6,arc=Math.sin(u*Math.PI),k=arc*(j<2?.09+.33*u:.105);
+      if(j<2)p.y-=.91*arc*((i*73%101)/101)**2;
+      const m=i*16;
+      matrices[m+5]=radii[i]*(1.11+u*1.24);
+      matrices[m+12]=p.x+Math.sin(phase)*k;
+      matrices[m+13]=p.y+Math.sin(phase*3.7)*.11*arc;
+      matrices[m+14]=p.z+Math.cos(phase*1.57)*k;
     }
     drops.instanceMatrix.needsUpdate=true;
   }
@@ -252,7 +260,7 @@ export function makeFountain(T,scene,original,quest,humans){
     return d;
   }
   return {
-    find,
+    find,cover:stoneCover(T,cores,CY),
     reflect:mirror.reflect,invalidateMirror:mirror.invalidate,
     syncView,
     setPreset(id){

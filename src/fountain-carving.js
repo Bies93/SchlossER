@@ -1,3 +1,4 @@
+import {stoneCores} from './stone-cover.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {randomSource} from './surface-detail.js';
 
@@ -53,7 +54,8 @@ export function addFountainCarving(T,root,source,center,waterLevel){
   const stones=[];
   source.updateMatrixWorld(true);
   source.traverse(o=>{if(o.isMesh&&/Rock_layer/i.test(o.name))stones.push(o)});
-  if(!stones.length)return;
+  const cores=stoneCores(T,stones);
+  if(!stones.length)return cores;
   const rand=randomSource(79051),ray=new T.Raycaster(),parts=[];
   const V=(x,y,z)=>new T.Vector3(x,y,z),normalMatrix=new T.Matrix3(),normal=V(0,0,0);
   const row=7;
@@ -114,4 +116,5 @@ export function addFountainCarving(T,root,source,center,waterLevel){
   const wet=stones[0].material.clone();wet.onBeforeCompile=stones[0].material.onBeforeCompile;wet.customProgramCacheKey=stones[0].material.customProgramCacheKey;
   wet.color.set(0x83765e);wet.vertexColors=false;wet.roughness=.48;wet.side=T.DoubleSide;
   const mesh=new T.Mesh(geo,wet);mesh.name='Brunnen · feuchte Innenkante';mesh.receiveShadow=true;root.add(mesh);
+  return cores;
 }

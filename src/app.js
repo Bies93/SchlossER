@@ -1,5 +1,6 @@
 import {parkAir} from './park-air.js';
 import {setWeather,outdoors,rain} from './climate.js';
+import {guardLocalLights} from './local-light-budget.js';
 import {worldFinish} from './world-finish.js';
 import {roomPreload} from './room-preload.js';
 import {frameBudget} from './frame-budget.js';
@@ -102,6 +103,7 @@ async function start(){
    if(Object.hasOwn(GRAPHICS,saved))quality=saved;
  }catch{}
  qualityControl.value=quality;
+ guardLocalLights(T);
  const r=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
  const finishPass=worldFinish(T,r),lens=$('lens-mode'),climate=$('climate'),frameMode=$('frame-mode');
  const preload=roomPreload(r,()=>finishPass.target);
@@ -669,7 +671,7 @@ async function start(){
  const southShaft=box(SOUTH_HATCH.x0,-4,SOUTH_HATCH.z0,SOUTH_HATCH.end,1.5,SOUTH_HATCH.z1);
  const atticShaft=box(ATTIC_WELL.left,5.5,ATTIC_WELL.cutNear,ATTIC_WELL.right,ATTIC_FLOOR+.25,ATTIC_WELL.far);
  const frustum=new T.Frustum(),vp=new T.Matrix4();
- const visibility=surfaceVisibility(T,hall.doors,player.body);
+ const visibility=surfaceVisibility(T,hall.doors,player.body,fountain.cover);
  const sees=opening=>frustum.intersectsBox(opening);
  function updateView(){
    c.updateWorldMatrix(true,false);frustum.setFromProjectionMatrix(vp.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse));
