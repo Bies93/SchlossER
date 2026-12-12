@@ -44,6 +44,9 @@ export function surfaceVisibility(T,doors,player){
     if(zone==='outside'&&closed)return true;
     if(zone&&zone!=='outside')return false;
     if(closed)return b.min.z>12.85||b.max.z< -12.85||b.min.x>30||b.max.x< -30||b.min.y>5.1;
+    // The opposite door, its seam and its arch are part of the view
+    // through the near entrance, even when the far door blocks the garden.
+    if(seeHall&&(eye.z>0?east:west).intersectsBox(b))return false;
     return behindPalace(eye,b,through);
   }
   function rejectMesh(o,zone){

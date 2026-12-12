@@ -1,3 +1,4 @@
+import {moonlight,rain} from './climate.js';
 import {architectureKit} from './architecture-kit.js';
 
 // Only the palace uses this palette, not the generic sandstone in the park.
@@ -30,12 +31,14 @@ export function palaceExterior(T,finish){
 }
 
 function positionPatch(shader,normals=false){
+  shader.uniforms.erlFacadeNight=moonlight;shader.uniforms.erlFacadeRain=rain;
   const names='varying vec3 palaceP;'+(normals?'varying vec3 palaceN;':'');
   shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\n'+names)
     .replace('#include <begin_vertex>','#include <begin_vertex>\npalaceP=(modelMatrix*vec4(position,1.)).xyz;'
       +(normals?'palaceN=normalize(mat3(modelMatrix)*normal);':''));
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
     ${names}
+    uniform float erlFacadeNight,erlFacadeRain;
     float palHash(vec2 p){return fract(sin(dot(p,vec2(87.53,31.19)))*41762.297);}
     float palBell(float x){return exp(-x*x);}
     float palNoise(vec2 p){
@@ -118,7 +121,25 @@ function stoneShader(material,role){
       vec3 body=grains*stone*faces*(1.-clamp(weather+joint,0.,.62))*(1.+repair*.10);
       diffuseColor.rgb=mix(body,weathered,patina*.94);
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-      roughnessFactor=clamp(roughnessFactor+coarse*.092-.04+patina*.05,.73,.98);
+      roughnessFactor=clamp(roughnessFactor+coarse*.092-.04+patina*.05-.22*erlFacadeRain,.50,.98);
+    `).replace('#include <opaque_fragment>',`
+      // Narrow uplights at the piers, feathering together on the cornice.
+      // Keep the doors and interior return walls outside the light mask.
+      if(erlFacadeNight>.5&&abs(pz)>8.54){
+        float central=1.-smoothstep(6.31,7.19,px);
+        float spacing=abs(mod(px+3.33,6.66)-3.33);
+        float axisLight=mix(spacing,min(abs(px-2.76),abs(px-6.12)),central);
+        float shaft=palBell(axisLight/(.39+py*.142));
+        float crownLight=palBell((py-16.)*.34)*central;
+        float offsetLight=palBell((px-3.1)*.86)*palBell((py-2.1)*.43);
+        float reach=smoothstep(.22,1.43,py)*(1.-smoothstep(14.5,20.8,py));
+        float riseLight=reach*(.085+.26*central+shaft*(.52+.25*central))+
+          .44*crownLight+offsetLight*.87;
+        vec3 lightAxis=normalize(vec3(-sign(palaceP.x)*axisLight,-py*.57,sign(pz)*4.4));
+        float nLight=max(0.,dot(pn,lightAxis));
+        outgoingLight+=diffuseColor.rgb*vec3(1.,.61,.305)*riseLight*(.14+.76*nLight)*(1.-weather*.69);
+      }
+      #include <opaque_fragment>
     `);
   };
   material.customProgramCacheKey=()=> 'erl-palace-exterior-stone-v5-'+role;
@@ -145,7 +166,16 @@ function glassShader(mat){
        diffuseColor.rgb=diffuseColor.rgb*(.62+sheet*.29)+horizon*(.38+.34*sheet);
        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.233,.175,.112),drape*.64);
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-       roughnessFactor=clamp(roughnessFactor+(sheet-.5)*.16,.25,.43);
+       roughnessFactor=clamp(roughnessFactor+(sheet-.5)*.16-.07*erlFacadeRain,.16,.43);
+    `).replace('#include <opaque_fragment>',`
+       if(erlFacadeNight>.5){
+         float glowBay=smoothstep(.625,.79,room);
+         float curtain=.81+.11*cos(38.*palaceP.x)+.067*cos(18.*palaceP.x);
+         float bandY=fract((palaceP.y-.42)/5.08);
+         float lamp=palBell((bandY-.54)*3.1);
+         outgoingLight+=vec3(.78,.414,.166)*glowBay*curtain*(.43+.47*lamp+.12*sheet);
+       }
+       #include <opaque_fragment>
     `);
   };
   mat.customProgramCacheKey=()=> 'erl-palace-exterior-skyglass-v5';

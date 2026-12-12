@@ -27,7 +27,7 @@ export function queueRoom(renderer,T,source,camera,roots,target=null){
   return true;
 }
 
-export function roomPreload(renderer){
+export function roomPreload(renderer,getFrame=()=>null){
   const work=[];
   pending.set(renderer,task=>work.push(task));
   let cancelled=false;
@@ -45,11 +45,12 @@ export function roomPreload(renderer){
     for(;task.offset<end;task.offset++)scene.children.push(meshes[task.offset]);
     try{
       const previous=renderer.getRenderTarget();
+      const destination=target??getFrame();
       let compiled;
       try{
-        if(target)renderer.setRenderTarget(target);
+        if(destination)renderer.setRenderTarget(destination);
         compiled=renderer.compileAsync(scene,eye);
-      }finally{if(target)renderer.setRenderTarget(previous);}
+      }finally{if(destination)renderer.setRenderTarget(previous);}
       await compiled;
     }catch(error){
       console.warn('Raum wird beim Betreten vorbereitet.',error);

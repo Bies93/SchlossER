@@ -1,3 +1,4 @@
+import {rainOnSurface} from './wet-surface.js';
 // Deterministic texture synthesis. Albedo is sRGB; baked height derivatives
 // are tangent-space +Y normals; roughness is linear in every RGB channel.
 export function randomSource(seed) {
@@ -140,6 +141,24 @@ export function repeatSet(T,kind,size=512) {
       }
     }
   }else if(kind==='grit'){
+    // Pebbles with a buried side, a chipped shoulder and a quartz highlight.
+    // These are filtered into the same PBR mipmaps as the fine gravel.
+    for(let i=0;i<1340;i++){
+      const x=Math.floor(rng()*size),y=Math.floor(rng()*size);
+      const r=1.6+Math.pow(rng(),2.3)*5.2,ratio=.51+rng()*.49;
+      const a=rng()*Math.PI,c=Math.cos(a),s=Math.sin(a),w=Math.ceil(r+1);
+      const hue=rng(),value=126+87*rng(),sun=rng()*.64+.27;
+      for(let j=-w;j<=w;j++)for(let k=-w;k<=w;k++){
+        const u=(k*c+j*s)/r,v=(j*c-k*s)/(r*ratio);
+        const d=Math.hypot(u,v)+Math.abs(u*v)*.27;
+        if(d>1.17)continue;
+        const n=((y+j+size)%size)*size+(x+k+size)%size,o=n*4;
+        const mask=clamp((1.17-d)*4,0,1);
+        const shell=value+(u-v)*14-35*clamp((d-.59)*2.65,0,1)+13*(rng()-.5);
+        write(x+k,y+j,lerp(color[o],shell+10*hue,mask),lerp(color[o+1],shell-5,mask),
+          lerp(color[o+2],shell-23*hue,mask),height[n]+mask*(.028+sun*.43*(1.-d)),rough[o]-15*mask);
+      }
+    }
     for(let i=0;i<9800;i++){
       const x=(rng()*size)|0,y=(rng()*size)|0;
       const l=1+Math.floor(rng()*4);
@@ -298,7 +317,7 @@ export function gardenMaterials(T,mask,ext) {
   };
   gravel.customProgramCacheKey=()=> 'erl-grit-world-v2';
   ground.onBeforeCompile=shader=>{
-    worldPatch(shader);
+    worldPatch(shader);rainOnSurface(shader);
     shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',uv+`
       vec2 erlLawnUV = (modelMatrix * vec4(position,1.0)).xz*vec2(1.0,-1.0) / 1.26;
       vMapUv=erlLawnUV; vNormalMapUv=erlLawnUV; vRoughnessMapUv=erlLawnUV;
@@ -317,9 +336,21 @@ export function gardenMaterials(T,mask,ext) {
       float route=fields.r, compact=fields.g, damp=fields.b, bed=fields.a;
       vec2 fine = erlWorld.xz*vec2(1.0,-1.0)/.93;
       float scatter = erlNoise(erlWorld.xz*5.4);
-      float verge = smoothstep(.28,.75,route + (scatter-.5)*mix(.31,.09,compact));
+      vec2 diagonal=mat2(.798,-.603,.603,.798)*fine*.384;
+      float grit=texture2D(erlGritAlbedo,diagonal).r;
+      float edgeNoise=(scatter-.5)*mix(.42,.14,compact)+(grit-.38)*.17;
+      float verge=smoothstep(.293,.719,route+edgeNoise);
+      float looseStone=erlNoise(erlWorld.xz*19.72);
+      float tire=abs(route-.88)+.19*(scatter-.5);
+      float trackShade=1.-smoothstep(.013,.133,tire);
+      float shoulder=smoothstep(.09,.43,route+edgeNoise)*(1.-smoothstep(.59,.87,route+edgeNoise));
       float soil = smoothstep(.11,.46,route)*(1.0-smoothstep(.44,.74,route));
       float macro = smoothstep(.20,.81,erlNoise(erlWorld.xz*.18)*.73+erlNoise(erlWorld.xz*.39)*.27);
+      float rake=erlNoise(erlWorld.xz*vec2(.31,1.27)+.14*scatter);
+      float wornPath=compact*smoothstep(.18,.83,rake)*verge;
+      float wetTrack=rainLoad*smoothstep(.38,.75,.47*macro+.27*rake+.34*damp+.36*compact)*verge;
+      float dryTuft=smoothstep(.49,.81,macro*.48+.32*scatter+.2*grit)*(1.-damp);
+      diffuseColor.rgb*=mix(vec3(.84,.90,.86),vec3(1.35,1.09,.73),dryTuft);
       // Low-frequency colour sits in world coordinates, never in the tile.
       diffuseColor.rgb *= mix(vec3(.94,.97,.93),vec3(1.12,1.04,.96),macro);
       float parkCut=(1.-smoothstep(34.,67.,abs(erlWorld.x)))*(1.-smoothstep(75.,124.,-erlWorld.z));
@@ -329,7 +360,14 @@ export function gardenMaterials(T,mask,ext) {
       vec3 gravelTone=mix(vec3(1.075,.974,.915),vec3(.93,.94,.97),damp);
       gravelTone*=mix(.91,1.045,.34*macro+.66*compact);
       diffuseColor.rgb = mix(diffuseColor.rgb,texture2D(erlGritAlbedo,fine).rgb*gravelTone,verge);
-      diffuseColor.rgb *= mix(vec3(1.0),vec3(.66,.77,.64),damp*.57);
+      diffuseColor.rgb*=mix(vec3(.93,.934,.924),vec3(1.05,1.02,.96),grit+compact*.26);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.148,.107,.068)*(.72+scatter*.62),shoulder*(.41+.38*damp));
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.49,.58,.47),damp*.81);
+      float gravelEdge=1.-smoothstep(.12,1.56,max(length(dFdx(fine)),length(dFdy(fine)))*13.);
+      diffuseColor.rgb*=1.-.054*wornPath-.238*rainLoad-.174*wetTrack;
+      diffuseColor.rgb*=1.+verge*((looseStone-.5)*.19*gravelEdge-.073*trackShade);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.09,.062,.036),
+        smoothstep(.49,.932,scatter)*shoulder*.56);
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.092,.063,.042)*(.81+scatter*.41),bed*.92);
       float lawnRadius=length(vec2(max(0.,abs(erlWorld.x)-4.75),erlWorld.z+47.));
       float toe=1.-smoothstep(9.78,10.43,lawnRadius);
@@ -337,11 +375,22 @@ export function gardenMaterials(T,mask,ext) {
       diffuseColor.rgb*=mix(vec3(1.),vec3(.87,1.04,.91),(1.-verge)*(1.-bed)*(1.-smoothstep(64.,90.,-erlWorld.z)));
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       roughnessFactor = clamp(mix(roughnessFactor,texture2D(erlGritRough,fine).g,verge)-damp*.11-compact*.035,.61,1.0);
+      roughnessFactor=clamp(roughnessFactor-.096*wornPath-.17*rainLoad-.44*wetTrack,.205,1.);
     `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace(
       'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
       'vec3 mapN = mix(texture2D(normalMap,vNormalMapUv).xyz,texture2D(erlGritNormal,fine).xyz,verge)*2.0-1.0; mapN.xy *= mix(1.31,1.0,max(verge,bed))*(1.0 - compact*.28 - bed*.20);'
     ));
   };
-  ground.customProgramCacheKey=()=> 'erl-turf-mask-v5';
+  const parkShader=ground.onBeforeCompile;
+  ground.onBeforeCompile=shader=>{
+    parkShader(shader);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <clearcoat_normal_fragment_begin>',`
+      vec2 rainTilt=rainSlope(erlWorld.xz,length(vViewPosition))*wetTrack;
+      normal=normalize(mix(normal,nonPerturbedNormal,wetTrack*.82)
+        +mat3(viewMatrix)*vec3(rainTilt.x,0.,rainTilt.y));
+      #include <clearcoat_normal_fragment_begin>
+    `);
+  };
+  ground.customProgramCacheKey=()=> 'erl-turf-mask-v6';
   return {ground,gravel,gritSet:stone};
 }

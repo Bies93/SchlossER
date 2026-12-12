@@ -9,7 +9,7 @@ export function tailorButler(T,rig){
     silk:cloth(0x632534,.53),knot:cloth(0x401c29,.46),wool:cloth(0x26303b,.84),linen:cloth(0xffedd2,.78),
     brass:new T.MeshStandardMaterial({color:0xc9a160,roughness:.36,metalness:.70}),
     rim:new T.MeshStandardMaterial({color:0x44332b,roughness:.32,metalness:.51}),
-    glass:{material:new T.MeshStandardMaterial({color:0xd9eef5,transparent:true,opacity:.09,depthWrite:false,roughness:.14}),cast:false}
+    glass:{material:new T.MeshStandardMaterial({color:0xd9eef5,transparent:true,opacity:.043,depthWrite:false,roughness:.175}),cast:false}
   };
   const b=carpentry(T,rig.costumeMount('spine_03'),finish);
   for(const s of [-1,1]){

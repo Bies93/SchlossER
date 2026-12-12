@@ -1,3 +1,4 @@
+import {rainOnSurface} from './wet-surface.js';
 // A tileable packed grain field; no projected photographs, environment captures,
 // extra lights or texture fetches from the network. Coordinates below are metres.
 function grainMap(T){
@@ -60,6 +61,7 @@ export function pauliMaterials(T,time,wash){
            diffuseColor.rgb+=vec3(.019,.014,.007)*high;`}`)
        .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+.13*(base.g-.5)-wet*${stone?'.22':'.07'},.24,.97);`);
      }else if(water){
+       rainOnSurface(sh);
        sh.fragmentShader=sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
          float depth=1.-smoothstep(2.35,2.86,length(pauliP.xz));
          float silt=texture2D(pauliGrain,pauliP.xz*.48).r;
@@ -69,6 +71,7 @@ export function pauliMaterials(T,time,wash){
          vec2 w=.028*cos(dot(p,vec2(5.,3.))+pauliTime*1.26)*vec2(.86,.51)
                +.033*cos(dot(p,vec2(-3.,9.))-pauliTime*.86)*vec2(-.32,.95)
                +.12*cos(d*36.-pauliTime*6.6)*exp(-d*3.3)*(q/max(.05,d))*sign(p);
+         w+=rainSlope(p,length(vViewPosition));
          normal=normalize(mat3(viewMatrix)*vec3(w.x,1.,w.y));`);
      }else{
        sh.fragmentShader=sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>

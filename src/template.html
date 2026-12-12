@@ -322,11 +322,105 @@ body[data-input=touch] #moosfunk-caption{bottom:calc(max(184px,23%) + env(safe-a
 @media(max-width:460px){.brand{gap:6px}.brand svg{width:23px}.brand b{font-size:17px}.brand-subtitle{padding-left:6px;font-size:8px;letter-spacing:.07em}.brand-signature{padding-left:6px;letter-spacing:0}.tools{gap:4px}.tool{padding-inline:8px}.tool.icon{padding:0}}
 @media(max-width:390px){.brand-subtitle{display:none}}
 @media(max-height:420px){.panel{bottom:calc(8px + env(safe-area-inset-bottom));padding:12px}.panel h1,.panel h2{font-size:24px}.panel p:not(.eyebrow){margin:5px 0}.actions{margin-top:8px}}
+/* Dark walnut, patinated brass and the typography of the loading plate. */
+:root{--accent:#ebc58a;--ink:#fff5e3;--line:#b8a37a4d;--panel:#172323;--muted:#c5c6b8}
+header{background:#0e191a;border-bottom:1px solid #e8bf7b40;padding-inline:clamp(12px,3vw,54px)}
+.brand svg,.brand-signature{color:#ebc58a}
+.brand b{letter-spacing:.015em}
+.brand-heart{color:#e29875}
+.tool{background:#26333161;border-radius:4px;min-height:34px}
+#overlay{
+ --pad:clamp(17px,2.1vw,30px);
+ background:linear-gradient(115deg,#112121fc,#142323f5 65%,#18201ff5);
+ width:min(374px,calc(100% - 26px));
+ left:auto;right:max(clamp(13px,3.8vw,78px),env(safe-area-inset-right));
+ border:1px solid #cfa97469;border-radius:5px;
+ padding:var(--pad) var(--pad) calc(var(--pad)*.65);
+ box-shadow:inset 0 0 0 4px #0e171755,inset 0 1px #fff3,0 12px 54px #07141270;
+ scrollbar-color:#807259 transparent;scrollbar-width:thin;
+}
+.folio-heading{display:flex;align-items:center;gap:12px;letter-spacing:.21em;font-size:9px;color:#edca91;text-transform:uppercase;font-weight:650}
+.folio-heading i{height:1px;flex:1;background:linear-gradient(90deg,transparent,#d9b677b0);position:relative}
+.folio-heading i:last-child{transform:rotate(180deg)}
+.folio-heading i:after{content:"";position:absolute;right:0;top:-2px;width:5px;height:5px;transform:rotate(45deg);background:#d9b677}
+#overlay h1,#overlay h2{text-align:center;font-size:clamp(33px,3.15vw,40px);margin:12px 0 0;letter-spacing:-.043em;font-weight:400}
+#overlay em{color:#f1d09e;font-weight:normal}
+#overlay .subline{text-align:center;font:italic 15px Georgia,serif;color:#d4d3c4;margin:6px 0 19px}
+#overlay .light-switch{margin:18px 0 0;background:#0b14158a;border-radius:5px;padding:3px}
+#overlay .light-switch legend{position:absolute;width:1px;height:1px;clip-path:inset(100%);overflow:hidden}
+#overlay .light-switch button{display:flex;align-items:center;justify-content:center;gap:7px;border-radius:3px;border:none;background:transparent;color:#ced3c9;font-weight:500;min-height:38px}
+#overlay .light-switch button[aria-pressed=true]{color:#ffe0ac;background:#394039;box-shadow:inset 0 0 0 1px #f4cb8547}
+#overlay button[data-light] svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+#overlay .quality-switch{color:#e5e5d7;font-size:13px;margin:9px 0}
+#overlay select{min-width:50%;border:1px solid #dfcea637;border-radius:3px;background:#1f3030;cursor:pointer}
+#overlay .weather-select{margin:12px 0}
+#overlay .ghoul-option{border-top:1px solid #dbc39329;padding-top:12px;gap:11px;font-size:13px}
+#overlay small{display:block;color:#aab8ad;font-size:11px;margin-top:1px}
+#overlay input{accent-color:#e4ba78;cursor:pointer}
+#overlay input[type=checkbox]{width:17px;height:17px;margin:0}
+#overlay .actions{margin:16px 0 10px;gap:7px}
+#enter{flex:1;display:flex;align-items:center;justify-content:space-between;font-size:14px;letter-spacing:.018em;min-height:46px;color:#231f14;padding:0 18px;border-radius:3px;border:1px solid #f4d396;background:linear-gradient(112deg,#f3d9a6,#dfb36f);box-shadow:0 3px 14px #0002}
+#enter:after{content:"⟶";font-size:21px;font-weight:400;line-height:1}
+#full{width:46px;height:46px}
+#overlay summary{list-style:none;display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:9px 0;min-height:35px;font-size:12px;color:#d2d7ca}
+#overlay summary::-webkit-details-marker{display:none}
+#overlay summary:after{content:"+";font:17px/1 Georgia;color:#d9ba84}
+#overlay details[open] summary:after{content:"−"}
+#overlay details{font-size:12px;padding:0;margin:0;border:0;border-radius:0;border-top:1px solid #dcc9a322}
+#overlay details[open]{padding-bottom:10px}
+#overlay details:first-of-type{border-top:0}
+#overlay summary:hover,#overlay .light-switch button:hover{color:#fff3cb}
+#overlay .optics-help{font-size:11px;line-height:1.45;color:#afbaaf}
+#overlay label:has(input:disabled){opacity:.6}
+#enter:hover{background:#f8e1b5}
+#enter:active{transform:translateY(1px)}
+#ghoul-hud,#health-meter,#ammo-readout,#ghoul-notice,#npc-name,#portal-action,#drag-hint{
+ background:linear-gradient(113deg,#0d181bef,#162421e6);border:1px solid #d2b37d55;border-radius:3px;
+ box-shadow:0 4px 16px #0d141729;color:#f8eedc;font-variant-numeric:tabular-nums}
+#ghoul-hud,#health-meter{border-left:2px solid #e9c88d}
+#ghoul-hud{gap:6px;padding:10px 13px;width:min(215px,44vw)}
+#ghoul-wave,#ammo-weapon{font-size:10px;letter-spacing:.19em;color:#edcc91}
+#ghoul-bar{appearance:none;display:block;height:3px;background:#ada78c3b;border:0}
+#ghoul-bar::-webkit-progress-bar{background:transparent}
+#ghoul-bar::-webkit-progress-value{background:linear-gradient(90deg,#bd8d4e,#f8dfa2)}
+#ghoul-bar::-moz-progress-bar{background:#edcc91}
+#health-meter strong{font-size:21px}
+#health-track{height:4px;background:#693f35}
+#health-track i{background:linear-gradient(90deg,#d68564,#ffd6a8)}
+#ammo-readout{border-right:2px solid #e9c88d}
+#portal-action{padding:8px 16px 8px 10px}
+#portal-action kbd{padding:3px 8px;border-color:#d6b77a77;color:#fae3b4}
+#npc-dialogue,#about{background:linear-gradient(120deg,#162828,#101a1b);border:1px solid #b7976999;border-radius:5px;box-shadow:0 18px 54px #0007}
+@media(min-width:1000px){#overlay{width:clamp(330px,28vw,375px)}body:is([data-state=paused],[data-state=ready]) #performance{left:16px;right:auto}}
+@media(max-height:700px){
+ #overlay{--pad:18px;bottom:max(10px,env(safe-area-inset-bottom));max-height:calc(100% - 20px - env(safe-area-inset-bottom))}
+ #overlay h1,#overlay h2{margin-top:8px;font-size:33px}
+ #overlay .subline{margin:3px 0 11px;font-size:14px}
+ #overlay .light-switch{margin-top:10px}
+ #overlay .ghoul-option,.panel .weather-select{margin:7px 0;padding-top:7px}
+ #overlay .actions{margin:10px 0 6px}
+ #overlay summary{min-height:31px;padding:7px 0}
+}
+@media(max-width:540px){
+ .brand-subtitle{display:none}
+ header{gap:4px;padding-inline:max(9px,env(safe-area-inset-left)) max(9px,env(safe-area-inset-right))}
+ .brand{gap:6px}
+ .brand-signature{font-size:16px;padding-left:7px;letter-spacing:0}
+ .tools{gap:4px}
+ .tool{padding-inline:7px}
+ #overlay{--pad:16px;right:auto;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));max-height:calc(100% - 36px - env(safe-area-inset-bottom))}
+ #performance{top:12%;font-size:10px}
+}
+@media(max-width:354px){.brand-signature{display:none}#overlay .light-switch button{gap:4px;font-size:11px}}
+@media(prefers-reduced-motion:no-preference){
+ body[data-state=ready] #overlay{animation:menu-rise .42s ease-out both}
+ @keyframes menu-rise{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}
+}
 </style>
 </head>
 <body data-state="loading">
 <header>
-  <div class="brand"><svg viewBox="0 0 44 35" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M2 29h40M4 26V13h11v-3l7-5 7 5v3h11v13M2 13l4-5h10m12 0h10l4 5M15 13h14M15 26V13m14 13V13M19 26v-6a3 3 0 0 1 6 0v6M7 17h2m2 0h2m18 0h2m2 0h2M7 21h2m2 0h2m18 0h2m2 0h2"/></svg><b>Erlangen</b><span class="brand-subtitle">Schloss &amp; Garten</span><span class="brand-signature">I <span class="brand-heart">❤️</span> BIES</span></div>
+  <div class="brand"><svg viewBox="0 0 44 35" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M2 29h40M4 26V13h11v-3l7-5 7 5v3h11v13M2 13l4-5h10m12 0h10l4 5M15 13h14M15 26V13m14 13V13M19 26v-6a3 3 0 0 1 6 0v6M7 17h2m2 0h2m18 0h2m2 0h2M7 21h2m2 0h2m18 0h2m2 0h2"/></svg><b>Erlangen</b><span class="brand-subtitle">Schloss &amp; Garten</span><span class="brand-signature">I <span class="brand-heart">♥</span> BIES</span></div>
   <div class="tools">
     <button class="tool" id="audio-toggle" type="button" aria-pressed="true" title="Ton umschalten (M)">Ton an</button>
     <button class="tool" id="info" type="button" aria-haspopup="dialog">Hilfe</button>
@@ -402,17 +496,29 @@ body[data-input=touch] #moosfunk-caption{bottom:calc(max(184px,23%) + env(safe-a
     </div>
   </section>
   <section class="panel" id="overlay" aria-label="Spielmenü">
-    <h1 class="ready-copy">Schloss &amp; Schlossgarten</h1>
+    <div class="folio-heading"><i></i> Markgräfliche Residenz <i></i></div>
+    <h1 class="ready-copy">Schloss <em>Erlangen</em></h1>
     <h2 class="paused-copy">Pausiert</h2>
-    <p class="ready-copy">Vom Schlossplatz durch die Halle in den Garten.</p>
-    <p class="desktop-copy shortcuts"><kbd>WASD</kbd> gehen · <kbd>Umschalt</kbd> rennen · <kbd>Strg&nbsp;links</kbd> knien · <kbd>Leertaste</kbd> springen<br><kbd>E</kbd> interagieren · Mausrad Waffe wechseln · Linksklick schlagen/schießen · <kbd>R</kbd> optional nachladen · <kbd>Esc</kbd> Pause · <kbd>F3</kbd> Leistung</p>
-    <p class="touch-copy shortcuts">Links gehen, rechts umsehen. „Waffe wechseln“ wählt die nächste Waffe oder steckt sie weg; die große Taste schlägt oder schießt.</p>
-    <label class="ghoul-option"><input id="with-ghouls" type="checkbox"> Ghoul-Survival · Wellen im Schlossgarten</label>
+    <p class="ready-copy subline">Schlossplatz &amp; Schlossgarten</p>
     <fieldset class="light-switch" id="lighting">
       <legend>Lichtstimmung</legend>
-      <button type="button" data-light="dusk" aria-pressed="true">Abendsonne</button>
-      <button type="button" data-light="night" aria-pressed="false">Mondnacht</button>
+      <button type="button" data-light="dusk" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 17h20M6 21h12M6 17a6 6 0 0 1 12 0M12 3v4M2 8l3 3m17-3-3 3"/></svg>Abendsonne</button>
+      <button type="button" data-light="night" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12ZM18 3v6m-3-3h6"/></svg>Mondnacht</button>
     </fieldset>
+    <label class="quality-switch weather-select">Wetter
+      <select id="climate">
+        <option value="fair">Sommerbrise</option>
+        <option value="shower">Sommerregen</option>
+        <option value="haze">Dunst</option>
+      </select>
+    </label>
+    <label class="ghoul-option"><input id="with-ghouls" type="checkbox"> <span>Ghoul-Survival <small>Wellen im Schlossgarten</small></span></label>
+    <div class="actions">
+      <button type="button" class="primary" id="enter"><span class="ready-copy" id="start-mode">Spiel starten</span><span class="paused-copy">Weiterspielen</span></button>
+      <button type="button" class="tool icon" id="full" aria-label="Vollbild umschalten" title="Vollbild umschalten" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
+    </div>
+    <details id="display-settings" class="menu-group">
+      <summary>Grafik &amp; Bildrate</summary>
     <label class="quality-switch">Grafikqualität
       <select id="graphics-quality">
         <option value="fast">Flüssig</option>
@@ -428,15 +534,19 @@ body[data-input=touch] #moosfunk-caption{bottom:calc(max(184px,23%) + env(safe-a
         <option value="30">Max. 30 FPS</option>
       </select>
     </label>
+      <label class="quality-switch lens">Kontaktschatten &amp; Lichtschein<input id="lens-mode" aria-describedby="lens-help" type="checkbox" checked></label>
+      <p class="optics-help" id="lens-help">Ab „Normal“ auf unterstützten Geräten. F3 zeigt die Leistung an.</p>
+    </details>
+    <details class="menu-group">
+      <summary>Steuerung</summary>
+    <p class="desktop-copy shortcuts"><kbd>WASD</kbd> gehen · <kbd>Umschalt</kbd> rennen · <kbd>Strg&nbsp;links</kbd> knien · <kbd>Leertaste</kbd> springen<br><kbd>E</kbd> interagieren · Mausrad Waffe wechseln · Linksklick schlagen/schießen · <kbd>R</kbd> optional nachladen · <kbd>Esc</kbd> Pause · <kbd>F3</kbd> Leistung</p>
+    <p class="touch-copy shortcuts">Links gehen, rechts umsehen. „Waffe wechseln“ wählt die nächste Waffe oder steckt sie weg; die große Taste schlägt oder schießt.</p>
+    </details>
     <details id="audio-settings">
       <summary>Lautstärke</summary>
       <label>Musik <input type="range" min="0" max="100" value="48" data-audio="music"></label>
       <label>Effekte <input type="range" min="0" max="100" value="72" data-audio="sfx"></label>
     </details>
-    <div class="actions">
-      <button type="button" class="primary" id="enter"><span class="ready-copy" id="start-mode">Spiel starten</span><span class="paused-copy">Weiterspielen</span></button>
-      <button type="button" class="tool icon" id="full" aria-label="Vollbild umschalten" title="Vollbild umschalten" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
-    </div>
     <details id="credits">
       <summary>Quellen &amp; Lizenzen</summary>
       <p>Parkwege und Lagepunkte © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a>. Maßkontrolle: Bayerische Vermessungsverwaltung. Luftbilder: Reinhold Möller (CC BY-SA 4.0).</p>

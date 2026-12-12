@@ -1,3 +1,4 @@
+import {portraitFinish} from './portrait.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {NPCS} from './npc-lines.js';
 import {npcWeapon} from './npc-loadouts.js';
@@ -353,6 +354,7 @@ function personalize(T,lib,id,base,eyeY){
       `);
     };
   }
+  portraitFinish(T,m,id,eyeY,p.decay);
   lib.materials.set(key,m);return m;
 }
 
@@ -465,13 +467,29 @@ export function createHuman(T,id='base'){
   const isGhoul=id.startsWith('ghoul'),hubert=id==='hubert';
   const faceNames=['BlinkL','BlinkR','JawOpen','Purse','Smile','BrowL','BrowR'],values=new Float32Array(7);
   const channels=faces.map(m=>Object.entries(m.morphTargetDictionary).map(([name,i])=>[m.morphTargetInfluences,i,faceNames.indexOf(name)]));
+  // Each actor has a distinct respiratory rhythm and gaze cadence. Sample
+  // absolute time, so lower-rate actors do not drift out of phase on resume.
+  const characterPhase=frac([...id].reduce((n,c)=>n*.63+c.charCodeAt(0)*.171,0));
+  const breathRate=1.27+characterPhase*.57;
+  const smoothUnit=x=>{const k=clamp(x);return k*k*(3-2*k);};
   function face(t,seed,speech=0,purse=0,smile=0,glance=0,eyes=0){
-    const z=(t+seed*1.61)%(3.82+frac(seed*.79)*2.34),blink=z<.20?sin(z/.20*Math.PI)**1.23:0,
-      glanceY=sin(t*.69+seed)*.049;
-    values[0]=Math.max(blink*.99,eyes);values[1]=Math.max(blink,eyes);values[2]=clamp(speech);values[3]=purse;values[4]=smile;
-    values[5]=(.5+.5*sin(t*.92+seed))*.13+speech*.19;values[6]=(.5+.5*sin(t*.78+seed+.8))*.12;
+    const moment=t+seed*1.61+characterPhase*7.9;
+    const period=3.56+frac(seed*.79+characterPhase)*2.17;
+    const z=frac(moment/period)*period;
+    const blink=smoothUnit(z/.062)*(1-smoothUnit((z-.081)/.132));
+    const blinkR=smoothUnit((z-.013)/.066)*(1-smoothUnit((z-.088)/.129));
+    const watch=moment*(.83+characterPhase*.31);
+    const focus=Math.floor(watch),shift=smoothUnit(frac(watch)*13.4);
+    const dart=mix(sin(focus*12.64+2.42),sin((focus+1)*12.64+2.42),shift);
+    const glanceY=sin(moment*.65)*.021+.025*dart+.012*speech;
+    const glanceX=clamp(glance*.61+sin(moment*.72)*.021+dart*.052,-.53,.53);
+    values[0]=Math.max(blink,eyes);values[1]=Math.max(blinkR,eyes);
+    values[2]=clamp(speech);values[3]=clamp(purse+speech*.055*(1.+sin(t*12.1)));
+    values[4]=clamp(smile+.041*speech);
+    values[5]=(.5+.5*sin(moment*.92))*.119+speech*.19+.056*blink;
+    values[6]=(.5+.5*sin(moment*.78+.8))*.121+.11*speech+.046*blinkR;
     for(const list of channels)for(const [dest,i,k] of list)dest[i]=values[k]??0;
-    rot('eye_l',glanceY,glance*.61+sin(t*.58+seed)*.065);rot('eye_r',glanceY,glance*.61+sin(t*.58+seed)*.065);
+    rot('eye_l',glanceY,glanceX-.007);rot('eye_r',glanceY,glanceX+.007);
   }
   const fingers=['index','middle','ring','pinky'];
   function curl(s,amount){
@@ -487,8 +505,10 @@ export function createHuman(T,id='base'){
   function torso(x,y,z,bend,twist,tilt,t,lookX,lookY){
     pelvis.position.copy(rest.get('pelvis').p).add(A.set(x,y,z));
     rot('pelvis',bend*.25,twist*.30,tilt*.52);rot('spine_01',bend*.50,twist*.28,-tilt*.39);
-    rot('spine_02',bend*.28,twist*.22,-tilt*.24);rot('spine_03',bend*.20,twist*.22,-tilt*.18);
-    rot('neck_01',-bend*.29,lookX*.44);rot('head',-bend*.45+lookY,lookX*.56,sin(t*.96)*.026);
+    const breath=sin(t*breathRate+tau*characterPhase+.17*sin(.48*t));
+    rot('spine_02',bend*.28-breath*.007,twist*.22,-tilt*.24);
+    rot('spine_03',bend*.20-breath*.009,twist*.22+.005*breath,-tilt*.18);
+    rot('neck_01',-bend*.29,lookX*.44);rot('head',-bend*.45+lookY+breath*.011,lookX*.56,sin(t*.96+characterPhase*tau)*.021);
     body.updateWorldMatrix(true,false);worldInverse.copy(body.matrixWorld).invert();matrixQ(body,bodyQ);
   }
   const groundedY=y=>y+.003-(proto.userData.soleY??0)*size;
@@ -496,7 +516,7 @@ export function createHuman(T,id='base'){
   function walk(t,distance,route,floorY,look,stopBlend,talk=0,gesture=0,attention=0,nod=0){
     // Ground anchors are sampled on the actual route, including the curves.
     const L=1.04,motion=1-stopBlend,phase=distance/L,w=phase*tau;
-    const idle=id==='niklas'?stopBlend:0,weight=idle*sin(t*1.27),breath=idle*sin(t*2.35);
+    const idle=stopBlend,weight=idle*sin(t*1.19+characterPhase*tau),breath=idle*sin(t*breathRate);
     const drop=.028+.013*cos(2*w)*motion-.003*breath;
     torso(sin(w)*.023*motion+.012*weight,-drop,0,.018+.023*motion+.013*breath+.028*attention,
       sin(w)*.115*motion+.046*weight+look*.16*idle,-.038*sin(w)*motion+.014*weight,t,look,nod);
@@ -508,19 +528,19 @@ export function createHuman(T,id='base'){
       const xx=mix(anchorA.x+cos(anchorA.yaw)*strideWidth,anchorB.x+cos(anchorB.yaw)*strideWidth,blend);
       const zz=mix(anchorA.z-sin(anchorA.yaw)*strideWidth,anchorB.z-sin(anchorB.yaw)*strideWidth,blend);
       const yawDelta=Math.atan2(sin(anchorB.yaw-anchorA.yaw),cos(anchorB.yaw-anchorA.yaw));
-      const lift=sin(Math.PI*u)**1.35*.079*motion;
+      const lift=Math.max(0,sin(Math.PI*u))**1.35*.084*(1.16-.32*u)*motion;
       ankleGoal.set(xx,groundedY(floorY)+ankle.y*size+lift,zz).applyMatrix4(worldInverse);
       solve(LIMB[s].leg,mix(ankle.x*.86,ankleGoal.x,motion),ankleGoal.y,mix(ankle.z,ankleGoal.z,motion),sign*.15,0,1);
       const footYaw=anchorA.yaw+yawDelta*blend-actor.rotation.y;
       foot('foot_'+s,-sin(tau*u)*.133*motion,Math.atan2(sin(footYaw),cos(footYaw))*motion);
       const liftArm=idle*(s==='r'?gesture*(.83+.14*sin(t*4.2)):attention*.25);
       solve(LIMB[s].arm,sign*(.208+.018*motion+.056*liftArm),hipsY-.160+motion*.036*Math.abs(sin(w))+.36*liftArm,
-        .024-.113*sign*sin(w)*motion+.35*liftArm+.016*weight,sign*.65,-.45,-.72);
+        .024-.127*sign*sin(w-.16)*motion+.35*liftArm+.016*weight,sign*.65,-.45,-.72);
       if(id==='niklas'){
         neutralHand(s);
         rot('hand_'+s,.025+.31*liftArm,sign*(.055+.24*liftArm),sign*(.045+.19*liftArm));
         curl(s,.34+.04*sin(w)*motion-.23*liftArm);
-      }else curl(s,.36);
+      }else curl(s,.33+.044*motion*cos(w-.34)*sign+.032*breath);
     }
     face(t,2.34,talk,.06*gesture,.05+.18*attention,look);
   }

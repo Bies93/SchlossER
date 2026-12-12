@@ -1,3 +1,4 @@
+import {moonlight} from './climate.js';
 import {portraitSource,sculptFriedrich} from './friedrich-sculpt.js';
 import {architectureKit} from './architecture-kit.js';
 
@@ -9,6 +10,7 @@ const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 
 const NOISE=`
 varying vec3 friedPos;
+uniform float friedrichLamps;
 float friedHash(vec3 p){
   p=fract(p*.3183099+vec3(.1,.21,.37));
   p*=17.;
@@ -34,6 +36,7 @@ function weathered(T,type){
   const m=new T.MeshStandardMaterial({name:'Friedrich · '+type,color:0xffffff,roughness:bronze?.58:.83,metalness:bronze?.58:0});
   if(mantle)m.side=T.DoubleSide;
   m.onBeforeCompile=shader=>{
+    shader.uniforms.friedrichLamps=moonlight;
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 friedPos;')
       .replace('#include <begin_vertex>','#include <begin_vertex>\nfriedPos=(modelMatrix*vec4(transformed,1.)).xyz-vec3(0.,0.,31.);');
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\n'+NOISE)
@@ -89,6 +92,13 @@ function weathered(T,type){
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
          normal=friedBump(normal,vViewPosition,shot*.47+pore*.53,${bronze?'.00020':'.00067'});
       `);
+    if(!paving)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+       vec3 faceLight=normalize(vec3(1.37,.33,2.1)-fp);
+       float warmEdge=max(dot(faceLight,upN),0.);
+       float sideEdge=max(dot(normalize(vec3(-1.6,.64,-.21)-fp),upN),0.);
+       outgoingLight+=friedrichLamps*(diffuseColor.rgb+vec3(.021,.017,.013))*
+         (vec3(.94,.561,.244)*(.079+.84*warmEdge)+vec3(.69,.75,.91)*sideEdge*.43);
+       #include <opaque_fragment>`);
   };
   m.customProgramCacheKey=()=> 'friedrich-bronze-granite-3-'+type;
   return m;

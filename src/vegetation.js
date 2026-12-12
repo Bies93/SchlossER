@@ -1,3 +1,4 @@
+import {windShader,rain,air} from './climate.js';
 import {randomSource, repeatSet} from './surface-detail.js';
 import {UPPER_ENTRY} from './palace-openings.js';
 import {plantParkTurf} from './park-turf.js';
@@ -88,11 +89,13 @@ function treeVariant(T,variant,hero,lite=false){
       v=V(0,0,0).crossVectors(u,axis),offset=part.p.length/3;
     for(let k=0;k<2;k++)for(let j=0;j<=sides;j++){
       const t=j/sides*TAU,radial=u.clone().multiplyScalar(Math.cos(t)).addScaledVector(v,Math.sin(t));
-      const r=(k?r1:r0)*(1+.079*Math.cos(t*3+variant));
+      const flare=Math.max(0,1-(k?b:a).y/3.2);
+      const r=(k?r1:r0)*(1+.079*Math.cos(t*3+variant)+flare*.123*Math.cos(5*t+variant));
       part.p.push(...(k?b:a).clone().addScaledVector(radial,r));
       part.n.push(...radial.addScaledVector(axis,(r0-r1)/length).normalize());
       part.u.push(j/sides,(k*length+a.y)/1.6);
-      const tint=.82+.17*(.5+.5*Math.cos(t+variant));part.c.push(tint,tint,tint);
+      const tint=(.81+.19*(.5+.5*Math.cos(t+variant)))*(1-.29*flare);
+      part.c.push(tint,tint,tint);
     }
     for(let j=0;j<sides;j++){
       const i=offset+j,u=i+sides+1;part.idx.push(i,u,u+1,i,u+1,i+1);
@@ -127,7 +130,18 @@ function treeVariant(T,variant,hero,lite=false){
   const at=t=>V(Math.sin(phase+t*2)*t*.91+(hero==='sweep'?2.32:hero==='fork'?-1.37:hero==='bank'?-2.87:hero==='court'?1.04:.26)*t*Math.abs(t),
     -.18+h*t,Math.cos(phase+t*2)*t*.66);
   const rads=[root*1.28,root*.77,root*.60,root*.44,root*.29,root*.17,.035];
-  for(let j=0;j<6;j++)branch(at(j/6-.006),at((j+1)/6+.007),rads[j],rads[j+1],hero?13:lite?7:10);
+  for(let j=0;j<6;j++)branch(at(j/6-.006),at((j+1)/6+.007),rads[j],rads[j+1],j<2&&!lite?(hero?22:14):hero?13:lite?7:10);
+  // Tapered runners fork at the soil line. No new materials or draw calls.
+  if(!lite)for(let i=0;i<7;i++){
+    const a=phase+i*2.3999,span=root*(1.71+.53*Math.cos(i*13.4));
+    const fork=V(span*Math.sin(a),.017,span*Math.cos(a));
+    const base=V(.51*root*Math.sin(a),.30+.09*Math.sin(i),.51*root*Math.cos(a));
+    branch(fork,base,.049,root*.295,7);
+    for(const side of [-1,1]){
+      const end=fork.clone().add(V(.52*Math.sin(a+side*.49),-.079,.42*Math.cos(a+side*.49)));
+      branch(end,fork,.008,.047,5);
+    }
+  }
   for(let j=0;j<(hero?8:lite?4:6);j++){
     const a=phase+j*(hero?2.39:TAU/6)+(rng()-.5)*.51,d=root*(1.25+rng()*(hero?1.94:1.2));
     const x=Math.cos(a)*d,z=Math.sin(a)*d;
@@ -177,6 +191,13 @@ function treeVariant(T,variant,hero,lite=false){
         const d=(b===1?-1:1)*(.40+rng()*.59),pos=elbow.clone().lerp(tip,b*.29);
         const q=pos.clone().add(V(Math.cos(a+d)*(1.13+rng()*1.25),.43+rng()*.95,Math.sin(a+d)*(1.13+rng()*1.25)));
         branch(pos,q,thick*.27,.011,5,twigs);
+        if(hero||b===0){
+          const fork=q.clone().lerp(pos,.34);
+          for(const side of [-1,1]){
+            const end=q.clone().add(V(.57*Math.cos(a+d+side*.86),.27+.16*side,.61*Math.sin(a+d+side*.86)));
+            branch(fork,end,.021,.006,4,twigs);
+          }
+        }
         for(let g=0;g<4;g++){
           const silhouette=(g===0||g===1&&b===2);
           const mass=q.clone().add(V((rng()-.5)*1.90,(rng()-.47)*1.90,(rng()-.5)*1.90));
@@ -229,21 +250,33 @@ function airyLeaf(T,material,sway){
   const prior=material.onBeforeCompile,key=material.customProgramCacheKey();
   material.onBeforeCompile=shader=>{
     prior(shader);
+    windShader(shader);
     shader.uniforms.erlCanopyTime=sway;
+    shader.uniforms.rainShade=rain;
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform float erlCanopyTime;')
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         vec3 erlSeed=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
         float twig=dot(position,vec3(.39,.38,.53));
         float fern=sin(dot(erlSeed.xz,vec2(.31,.19))+erlCanopyTime*1.24+twig);
-        float trunk=smoothstep(3.1,16.5,position.y);
+        float trunk=.117+.883*smoothstep(2.4,15.5,position.y);
+        float gust=parkWind(erlSeed.xz+position.xz*.26);
         float wind=(1.-smoothstep(1420.,7700.,dot(cameraPosition.xz-erlSeed.xz,cameraPosition.xz-erlSeed.xz)))*trunk;
-        transformed.x+=(fern*.082+sin(erlCanopyTime*.78+erlSeed.z*.44)*.12)*wind;
+        transformed.x+=(fern*.067+gust*.147)*wind;
+        transformed.y+=cos(twig*2.37-airTime*2.9)*.036*wind;
+        transformed.z-=gust*.063*wind;
         transformed.z+=cos(twig*.81+erlCanopyTime*1.09+erlSeed.x*.21)*wind*.10;
       `);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <lights_lambert_pars_fragment>',
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nuniform float rainShade;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        diffuseColor.rgb*=mix(vec3(1.02,1.015,.979),vec3(.72,.814,.759),rainShade);
+      `).replace('#include <lights_lambert_pars_fragment>',
       T.ShaderChunk.lights_lambert_pars_fragment.replace(
         'vec3 irradiance = dotNL * directLight.color;',
-        'float pass = max(0.0,-dot(geometryNormal,directLight.direction)); vec3 irradiance = (vec3(dotNL)+pass*vec3(.155,.23,.082))*directLight.color;'
+        `float pass = max(0.0,-dot(geometryNormal,directLight.direction));
+        float transmission=pow(max(0.,dot(-geometryViewDir,directLight.direction)),6.);
+        vec3 irradiance=(vec3(dotNL)+pass*vec3(.28,.34,.134)
+          +transmission*(.17+.56*pass)*vec3(1.35,1.04,.34))*directLight.color;`
       ));
   };
   material.customProgramCacheKey=()=>key+'-leaf-depth-v2';
@@ -353,10 +386,27 @@ export function plantGarden(T,group,world,treeSites,coverage,height,shrubSites=[
   const leaf=new T.MeshLambertMaterial({map:leafAtlas(T),alphaTest:.30,alphaToCoverage:true,
     side:T.DoubleSide,vertexColors:true});
   const wood=new T.MeshStandardMaterial({...repeatSet(T,'bark',512),roughness:1,vertexColors:true});
-  wood.normalScale.setScalar(.84);
+  wood.normalScale.setScalar(.96);
+  wood.customProgramCacheKey=()=> 'park-bark-relief-v3';
+  wood.onBeforeCompile=shader=>{
+    shader.uniforms.woodRain=rain;
+    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 barkPos;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nbarkPos=position;');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 barkPos; uniform float woodRain;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        float footShade=1.-smoothstep(.0,1.86,barkPos.y);
+        vec2 barkUv=vMapUv*vec2(1.63,.66)+vec2(.17,.61);
+        vec3 wideBark=texture2D(map,barkUv).rgb;
+        float barkPatch=smoothstep(.053,.21,wideBark.g+.035*sin(barkPos.x*17.+barkPos.y*3.));
+        float moss=footShade*barkPatch*(.31+.46*smoothstep(-.4,.28,barkPos.z));
+        diffuseColor.rgb*=mix(vec3(.94,.94,.96),vec3(1.28,1.16,.94),barkPatch);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.094,.119,.041)*(.51+wideBark.g*3.),moss);
+        diffuseColor.rgb*=1.-.23*woodRain;
+      `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor-.29*woodRain,.46,.99);');
+  };
   const nearLeaf=leaf.clone(),midLeaf=leaf.clone();
   fade(nearLeaf,23,43);fade(midLeaf,58,86);
-  const sway={value:0};
+  const sway=air;
   for(const m of [leaf,nearLeaf,midLeaf])airyLeaf(T,m,sway);
   for(const bin of treeBins.values())for(const record of bin.records){
     if(!record.backdrop&&record.x===UPPER_ENTRY.treeX&&record.z===UPPER_ENTRY.treeZ)
@@ -395,7 +445,6 @@ export function plantGarden(T,group,world,treeSites,coverage,height,shrubSites=[
   const turf=coverage?plantParkTurf(T,group,coverage,height,roots,turfBits):()=>{};
   let lastX=Infinity,lastZ=Infinity,lastQuality;
   return (position,time,quality)=>{
-    sway.value=time*.001;
     turf(position,quality);
     if(lastQuality===quality&&Math.abs(position.x-lastX)+Math.abs(position.z-lastZ)<.48)return;
     lastX=position.x;lastZ=position.z;lastQuality=quality;

@@ -1,3 +1,4 @@
+import {windShader} from './climate.js';
 import {randomSource} from './surface-detail.js';
 
 const TAU=Math.PI*2;
@@ -89,7 +90,17 @@ function plant(T,kind,variant,lod,swatches){
       const tip=origin.clone().addScaledVector(q,r);tip.y+=r*(.31+tilt*Math.sin(a)+rng()*.14);
       const l=m.clone().addScaledVector(side,r*.31*spread),right=m.clone().addScaledVector(side,-r*.31*spread);
       tri(origin,l,m,c,[.61,1.02,1.16]);tri(origin,m,right,c,[.76,1.08,.91]);
-      if(!far&&r>.033){tri(l,tip,m,c,[1,1.13,1.1]);tri(m,tip,right,c,[.99,1.06,1.02])}
+      if(!far&&r>.033){
+        // Roll the outer lip around a slightly asymmetric cup. Two broad
+        // shoulders and a high middle prevent the old pointed-star outline.
+        const span=r*spread*.21;
+        const L=tip.clone().addScaledVector(side,span).addScaledVector(q,-r*.104);
+        const R=tip.clone().addScaledVector(side,-span*.91).addScaledVector(q,-r*.086);
+        const curl=r*(.074+.049*Math.sin(a*7+variant));
+        L.y+=curl;R.y+=curl*.61;m.y-=r*.064;
+        tri(l,L,m,c,[.86,1.27,1.04]);tri(m,L,R,c,[1.04,1.22,1.13]);
+        tri(m,R,right,c,[1.04,1.13,.91]);tri(L,tip,R,c,[1.15,1.29,1.11]);
+      }
       else tri(l,tip,right,c,[1,1.11,.93]);
     }
   }
@@ -108,11 +119,11 @@ function plant(T,kind,variant,lod,swatches){
       stem(root,mid,.009);stem(mid,end,.006);
       for(let k=0;k<(far?2:4);k++)blade(root.clone().lerp(mid,(k+1)/5),a+k*1.9,.12+rng()*.069,.036,.044+rng()*.061);
       blade(mid,a+.9,.10,.030,.045);blade(mid,a-1.04,.121,.031,.058);
-      const r=.064+rng()*.033;
+      const r=.059+rng()*.036;
       cup(end,r,petal,far?5:8,1.47,.37);
-      end.y+=.016;cup(end,r*.53,inside,far?4:6,1.49,.32);
+      end.y+=.023;cup(end,r*.58,inside,far?4:6,1.49,.32);
       if(!far){
-        end.y+=.012;cup(end,r*.33,petal,6,1.61,.53);
+        end.y+=.016;cup(end,r*.33,petal,6,1.61,.53);
         end.y+=.009;cup(end,r*.16,heart,5,1.69,.2);
         blade(mid,a+.22,.15,.043,.082);
       }
@@ -167,6 +178,13 @@ export function addBeds(T,root,height,plan){
   });
   const material=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
   material.onBeforeCompile=shader=>{
+    windShader(shader);
+    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vec2 bedAt=instanceMatrix[3].xz;
+      float breeze=parkWind(bedAt)*max(0.,position.y)*max(0.,position.y);
+      transformed.xz+=vec2(.141,-.064)*breeze;
+      transformed.y-=abs(breeze)*.027;
+    `);
     shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
       T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;',''));
   };

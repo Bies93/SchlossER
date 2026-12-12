@@ -95,7 +95,8 @@ export function pathNetwork(T){
       for(const {x,z,h,backdrop} of canopies){
         if(backdrop||z>-17)continue;
         const r=h*.37,fade=ctx.createRadialGradient(x,z,0,x,z,r);
-        fade.addColorStop(0,'#5d5d5d');fade.addColorStop(.53,'#353535');fade.addColorStop(1,'#000');
+        fade.addColorStop(0,'#ffffff');fade.addColorStop(.105,'#ddd');
+        fade.addColorStop(.215,'#777');fade.addColorStop(.59,'#343434');fade.addColorStop(1,'#000');
         ctx.fillStyle=fade;ctx.beginPath();ctx.arc(x,z,r,0,Math.PI*2);ctx.fill();
       }
     });

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {surfaceVisibility,behindPalace} from '../src/surface-visibility.js';
+import {addPortalFacade,palaceMaterials} from '../src/palace-facade.js';
+import {PORTALS} from '../src/palace-openings.js';
 import {triangleQuery,triangleIntersection} from '../src/triangle-query.js';
 import {sceneQuery} from '../src/scene-query.js';
 import {walkSurface} from '../src/walk-surface.js';
@@ -55,6 +57,52 @@ draw(26);assert(hall.visible&&!outside.visible);view.restore();
 doors.east.progress=1;
 draw(26);assert(hall.visible&&outside.visible);view.restore();
 draw(8);assert(hall.visible&&outside.visible);view.restore();
+
+// Looking through one open entrance must show the other door and arch
+// continuously, even before the camera crosses the threshold.
+for(const [entry,exit] of [['west','east'],['east','west']]){
+  const world=new T.Scene(),leaves=addPortalFacade(T,world,palaceMaterials(T,()=>material));
+  const state={[entry]:{progress:1},[exit]:{progress:0}};
+  const visibility=surfaceVisibility(T,state,null),sign=PORTALS[entry].side;
+  const far=new T.Mesh(geometry,material);
+  far.position.set(0,1.6,-sign*36);far.userData.palaceZone='outside';world.add(far);
+  const frame=world.children.filter(o=>o.name.startsWith('Gartenportal ·'));
+  const stop=new T.Mesh(geometry,material);
+  stop.scale.set(2*PORTALS[exit].half,PORTALS[exit].spring+PORTALS[exit].rise,.012);
+  stop.position.set(0,1.6,PORTALS[exit].z);world.add(stop);
+  const panels=leaves[exit].flatMap(l=>l.mesh.children);
+  const sight=new T.Raycaster();
+  assert(panels.length&&frame.length);
+  if(exit==='east')panels.push(...frame);
+  for(const l of leaves[entry])l.mesh.rotation.y=l.closed-l.sign*1.57;
+  for(const progress of [0,.03,.5,1]){
+    state[exit].progress=progress;
+    stop.visible=progress===0;
+    for(const l of leaves[exit])l.mesh.rotation.y=l.closed-l.sign*progress*1.57;
+    for(const z of [26,16,13.4,12.86,12.84,12,11,8,2]){
+      camera.position.set(.13,1.68,sign*z);camera.lookAt(0,1.68,PORTALS[exit].z);
+      camera.updateMatrixWorld();
+      const f=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      visibility.begin(camera,f,1,0,false);visibility.update(world,camera);
+      for(const o of panels){
+        assert(o.visible,entry+' → '+exit+' at '+z+' m, progress '+progress+' lost '+o.name);
+      }
+      assert.equal(stop.visible,progress===0);
+      if(progress===0||progress===1){
+        // The camera is offset from the seam, so both rays hit real wood.
+        for(const x of [-.48,.48]){
+          sight.set(camera.position,vec(x,1.68,PORTALS[exit].z).sub(camera.position).normalize());
+          const hit=sight.intersectObjects(panels,false).some(h=>h.object.visible&&h.object.parent.visible);
+          assert.equal(hit,progress===0);
+        }
+      }
+      if(z>=13.4)assert.equal(far.visible,progress>0);
+      visibility.restore();
+      assert.equal(stop.visible,progress===0);
+      assert(far.visible);
+    }
+  }
+}
 
 const ground={position:{y:-.5}},floor=new T.Mesh(new T.PlaneGeometry(20,18,16,16),material);
 floor.rotation.x=-1.52;floor.position.set(.2,.07,-3);floor.updateMatrixWorld();

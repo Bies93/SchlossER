@@ -1,3 +1,4 @@
+import {windShader,rain} from './climate.js';
 import {randomSource} from './surface-detail.js';
 
 // One independent cover layer (four tris per patch), plus folded leaves up close.
@@ -85,17 +86,24 @@ function grassMaterial(T,map,range){
     side:T.DoubleSide,map,color:map?0xffffff:0x778e4c,vertexColors:!map,alphaTest:map?.37:0
   });
   m.onBeforeCompile=sh=>{
+    windShader(sh);sh.uniforms.wetGrass=rain;
     sh.uniforms.erlTurfRange=range;
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform vec2 erlTurfRange;')
       .replace('#include <begin_vertex>',`#include <begin_vertex>
        vec2 turfOffset=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xz-cameraPosition.xz;
        float growth=1.-smoothstep(erlTurfRange.x,erlTurfRange.y,dot(turfOffset,turfOffset));
        transformed.y*=growth;
+       float bend=parkWind(turfOffset+cameraPosition.xz)*transformed.y*transformed.y;
+       transformed.xz+=bend*vec2(1.82,-.69);
+       transformed.y*=1.-summerRain*.072;
        transformed.xz*=smoothstep(0.,${map?'.30':'.66'},growth);
     `);
     // Treat both sides as upward-facing vegetation for diffuse lighting.
     // Flipping this authored normal down on back faces caused dark spikes.
-    sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_begin>',
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float wetGrass;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        diffuseColor.rgb*=mix(vec3(1.025,1.,.945),vec3(.68,.77,.71),wetGrass);
+      `).replace('#include <normal_fragment_begin>',
       T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;',''));
   };
   m.customProgramCacheKey=()=>map?'park-turf-cover-v1':'park-turf-blades-v3';

@@ -1,3 +1,6 @@
+import {parkAir} from './park-air.js';
+import {setWeather,outdoors,rain} from './climate.js';
+import {worldFinish} from './world-finish.js';
 import {roomPreload} from './room-preload.js';
 import {frameBudget} from './frame-budget.js';
 import {walkSurface} from './walk-surface.js';
@@ -66,7 +69,7 @@ $('assets').remove();
 const about=$('about');
 $('info').onclick=()=>about.showModal();
 const GRAPHICS={
- fast:{dpr:1,shadow:1536},normal:{dpr:1.35,shadow:2048},high:{dpr:1.6,shadow:2048}
+ fast:{dpr:1,shadow:1536},normal:{dpr:1.35,shadow:2048},high:{dpr:1.6,shadow:3072}
 };
 function showLoadingStep(index,text){
  $('loading').dataset.step=index;
@@ -100,8 +103,15 @@ async function start(){
  }catch{}
  qualityControl.value=quality;
  const r=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
- const preload=roomPreload(r);
- const budget=frameBudget(r,$('performance'),$('frame-mode'),refresh,ratio=>r.setPixelRatio(ratio));
+ const finishPass=worldFinish(T,r),lens=$('lens-mode'),climate=$('climate'),frameMode=$('frame-mode');
+ const preload=roomPreload(r,()=>finishPass.target);
+ try{
+   const stored=localStorage.getItem('schlosser.weather');
+   if(setWeather(stored))climate.value=stored;
+   lens.checked=localStorage.getItem('schlosser.lens')!=='off';
+ }catch{}
+ if(!finishPass.supported){lens.checked=false;lens.disabled=true;}
+ const budget=frameBudget(r,$('performance'),frameMode,refresh,ratio=>r.setPixelRatio(ratio));
  budget.configure(GRAPHICS[quality].dpr);
  let lost=false,booted=false,interrupted=false;
  const resetPanel=$('graphics-reset');
@@ -119,7 +129,7 @@ async function start(){
      return;
    }
    lost=false;r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;
-   fountain.invalidateMirror?.();
+   fountain.invalidateMirror?.();finishPass.reset();
    budget.reset();resize();resetPanel.hidden=true;refresh();
  });
  $('canvas').append(r.domElement);
@@ -216,6 +226,7 @@ async function start(){
  lighting.setShadowSize(GRAPHICS[quality].shadow);
  lighting.registerWindows(perimeter.windows);
  lighting.registerWindows(garden.universityLight);
+ const atmosphere=parkAir(T,s);
  const audio=makeAudio(()=>{
    c.updateWorldMatrix(true,false);const e=c.matrixWorld.elements;
    return {x:e[12],y:e[13],z:e[14],rightX:e[0],rightZ:e[2]};
@@ -663,6 +674,7 @@ async function start(){
  function updateView(){
    c.updateWorldMatrix(true,false);frustum.setFromProjectionMatrix(vp.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse));
  }
+ let lastAirFrame=0,lensHint;
  function draw(){
    budget.start();
    const p=player.body.position,{mask:possible,layer}=activeLayers();
@@ -687,13 +699,18 @@ async function start(){
    // Mirror builds a separate view from the whole world. Never let the main
    // camera's temporary exclusions leak into shadows, reflections or gameplay.
    if((mask&1)&&visibility.poolVisible())fountain.reflect?.(r,c,quality);
+   atmosphere(0,(mask&1)!==0,quality);
+   finishPass.begin(c,quality,lighting.id==='night',lens.checked);
+   if(lensHint!==finishPass.description){
+     lensHint=finishPass.description;$('lens-help').textContent=lensHint;
+   }
    const clear=r.autoClear;
    try{
      visibility.update(s,c);
      for(const pass of layerPasses)if(mask&(1<<pass)){
        c.layers.set(pass);r.render(s,c);r.autoClear=false;
      }
-   }finally{visibility.restore();r.autoClear=clear;c.layers.set(0);}
+   }finally{visibility.restore();r.autoClear=clear;c.layers.set(0);finishPass.present();}
    viewmodel.draw(r);
    budget.paint(performance.now(),layer);
  }
@@ -721,6 +738,10 @@ async function start(){
      if(chapter.update(dt,player.body.position,sees(benchShaft)))dirty=true;
      if(chapter.shadowMoved())r.shadowMap.needsUpdate=true;
      const {layer,mask}=activeLayers();
+     atmosphere(dt,!!(mask&1),quality);
+     if(layer===0&&outdoors(player.body.position.x,player.body.position.z)&&time-lastAirFrame>(frameMode.value==='adaptive'?0:quality==='fast'&&!rain.value?46:30)){
+       dirty=true;lastAirFrame=time;
+     }
      audio.berg(layer===BERG_LAYER,tavern.musicianAlive());
      audio.festival(layer===0?player.body.position:null,garden.festival.playing);
      if(puddle.update(dt,player.body.position,layer===0,c,audio.bergPhase()))dirty=true;
@@ -862,7 +883,7 @@ async function start(){
  function selectLight(id,remember=false){
    if(!lighting.applyLighting(id))return false;
    backdrop.setPreset(id);
-   fountain.setPreset(id);
+   fountain.setPreset(id);fountain.invalidateMirror?.();
    pauli.setPreset(id);
    hall.setPreset(id);hall.update(0,player.body.position);
    viewmodel.preset(id);
@@ -875,6 +896,15 @@ async function start(){
  // Unknown saved settings from older builds fall back to sunset.
  if(!selectLight(last))selectLight(DEFAULT_LIGHT,true);
  for(const b of choices)b.onclick=()=>{if(selectLight(b.dataset.light,true))refresh()};
+ climate.onchange=()=>{
+   if(!setWeather(climate.value))return;
+   try{localStorage.setItem('schlosser.weather',climate.value);}catch{}
+   lighting.applyLighting(lighting.id);fountain.invalidateMirror?.();refresh();
+ };
+ lens.onchange=()=>{
+   try{localStorage.setItem('schlosser.lens',lens.checked?'on':'off');}catch{}
+   refresh();
+ };
  qualityControl.onchange=()=>{
    const id=qualityControl.value;
    if(!Object.hasOwn(GRAPHICS,id)||quality===id)return;

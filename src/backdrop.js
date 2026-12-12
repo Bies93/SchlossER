@@ -261,8 +261,32 @@ export function addBackdrop(T,scene){
     box(bin,'far',p,-2.25,2.25,0,18.7,-1.9,1.9,walls);
     box(bin,'far',p,-2.5,2.5,16.9,17.35,-2.14,2.14,line);
     box(bin,'far',p,-1.65,1.65,18.7,24.1,-1.65,1.65,walls);
-    const a=[p(-1.91,23.92,-1.91),p(1.91,23.92,-1.91),p(1.91,23.92,1.91),p(-1.91,23.92,1.91)];
-    for(let i=0;i<4;i++)poly(bin,'far',[a[i],a[(i+1)%4],p(0,major?34:31,0)],roof);
+    const brass=new T.Color(0xbf9960),copper=new T.Color(0x456762),recess=new T.Color(0x353c3e);
+    for(const y of [18.6,23.2,23.81])box(bin,'far',p,-1.92,1.92,y,y+.23,-1.92,1.92,line);
+    for(let i=0;i<4;i++){
+      const a=i*Math.PI*.5,c=Math.cos(a),s=Math.sin(a);
+      const side=(u,h,d)=>p(u*c-d*s,h,d*c+u*s);
+      for(const u of [-.65,.65]){
+        box(bin,'far',side,u-.38,u+.38,19.5,21.94,1.646,1.69,recess);
+        for(let j=0;j<4;j++)box(bin,'far',side,u-.42,u+.42,19.66+j*.45,19.78+j*.45,1.68,1.76,line);
+        for(let k=0;k<6;k++){
+          const point=m=>side(u+.38*Math.cos(m),21.94+.39*Math.sin(m),1.69);
+          poly(bin,'far',[side(u,21.94,1.69),point(k*Math.PI/6),point((k+1)*Math.PI/6)],recess);
+        }
+      }
+      for(const u of [-1.46,1.46])box(bin,'far',side,u-.126,u+.126,18.84,23.17,1.64,1.762,walls);
+    }
+    const cap=major?[[23.92,2.77],[24.46,2.29],[26.67,1.08],[27.16,1.24],[28.73,1.24],
+      [28.85,1.43],[29.21,1.43],[30.26,1.16],[31.27,.48],[32.6,.135]]:
+      [[23.87,2.78],[24.51,2.14],[31.82,.12]];
+    for(let k=1;k<cap.length;k++)for(let j=0;j<8;j++){
+      const edge=(l,n)=>p(Math.cos(n*tau/8)*cap[l][1],cap[l][0],Math.sin(n*tau/8)*cap[l][1]);
+      quad(bin,'far',edge(k-1,j),edge(k,j),edge(k,j+1),edge(k-1,j+1),major&&k===4?recess:major?copper:roof);
+    }
+    const tip=cap.at(-1)[0];
+    box(bin,'far',p,-.069,.069,tip,tip+1.81,-.069,.069,brass);
+    box(bin,'far',p,-.23,.23,tip+.22,tip+.57,-.23,.23,brass);
+    poly(bin,'far',[p(0,tip+1.73,0),p(.87,tip+1.46,.12),p(0,tip+1.29,0)],brass);
   }
   // Invented roofline accents, not claims about individual real buildings.
   distantTower(-111,113,.12,true);distantTower(103,137,-.21,false);distantTower(119,-291,.2,false);
@@ -278,6 +302,18 @@ export function addBackdrop(T,scene){
     }
   }
   const canopy=new T.IcosahedronGeometry(1,1),head=new T.MeshLambertMaterial({color:0xffffff});
+  // Break the far tree line with irregular crown silhouettes and baked
+  // underside shade. The existing instancing and regional bounds are kept.
+  const crownPos=canopy.attributes.position,crownColor=[];
+  for(let i=0;i<crownPos.count;i++){
+    const x=crownPos.getX(i),y=crownPos.getY(i),z=crownPos.getZ(i);
+    const ripple=.092*Math.sin(x*11+y*7-z*5)+.086*Math.cos(z*16+x*9);
+    const r=1+ripple,t=.74+.26*y+ripple*.72;
+    crownPos.setXYZ(i,r*x,r*y+.11*Math.cos(8*z+3*x),r*z);
+    crownColor.push(t*(1.+y*.114),t,t*(1.-y*.162));
+  }
+  canopy.setAttribute('color',new T.Float32BufferAttribute(crownColor,3));
+  head.vertexColors=true;
   const bark=new T.MeshLambertMaterial({color:0x51473c}),trunk=new T.CylinderGeometry(.67,1,1,5);
   const cluster=(records,bin)=>{
     if(!records.length)return;
@@ -308,6 +344,28 @@ export function addBackdrop(T,scene){
   for(const [id,record] of stands){
     const g=new T.Group();g.name='Fernkulisse · Gehölz '+id;world.add(g);cluster(record,g);
   }
+  // Layered hardwood ridges beyond the last town blocks. Continuous
+  // wraparound geometry avoids a join when turning towards the west.
+  const ridges=[],tones=[],faces=[],forest=new T.Color(0x384f46),distant=new T.Color(0x63767b);
+  for(let j=0;j<2;j++){
+    const base=ridges.length/3,steps=896;
+    for(let i=0;i<steps;i++){
+      const a=tau*i/steps,rad=384+j*145+24*Math.sin(a*4+j);
+      const high=21+j*16+6*Math.cos(5*a+2*j)+4*Math.sin(9*a-j)+1.08*Math.sin(37*a+2*j);
+      const needle=1.28*Math.cos(227*a)+.84*Math.sin(393*a);
+      for(const [h,t] of [[-5,.47],[high-3,.66],[high+needle,.96+needle*.057]]){
+        ridges.push(Math.cos(a)*rad,h,-93+Math.sin(a)*rad);
+        const c=(j?distant:forest);tones.push(c.r*t,c.g*t,c.b*t);
+      }
+      const l=base+i*3,r=base+(i+1)%steps*3;
+      for(let k=0;k<2;k++)faces.push(l+k,r+k,l+k+1,l+k+1,r+k,r+k+1);
+    }
+  }
+  const ridge=new T.BufferGeometry();
+  ridge.setAttribute('position',new T.Float32BufferAttribute(ridges,3));
+  ridge.setAttribute('color',new T.Float32BufferAttribute(tones,3));ridge.setIndex(faces);ridge.computeVertexNormals();
+  const rim=new T.Mesh(ridge,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
+  rim.userData.noSceneQuery=true;rim.name='Fernkulisse · Waldsäume';world.add(rim);
   // Split the original grid at each cutout, so its below-grade geometry
   // is genuinely visible. No clipping shader or extra render surface.
   const grid=Array.from({length:93},(_,i)=>1710*(i/92-.5));
