@@ -65,7 +65,13 @@ function plant(T,kind,variant,lod,swatches){
   const V=(x,y,z)=>new T.Vector3(x,y,z),v=(...a)=>V(...a);
   function tri(a,b,c,base,gain=[.93,1,.96]){
     pos.push(...a,...b,...c);
-    for(const k of gain)colors.push(base.r*k,base.g*k,base.b*k);
+    const foliage=base===leaf||base===tip;
+    for(let i=0;i<3;i++){
+      const y=i===0?a.y:i===1?b.y:c.y;
+      const occlusion=.57+.43*Math.min(1,y*(foliage?5.4:7.1));
+      const k=gain[i]*occlusion;
+      colors.push(base.r*k,base.g*k,base.b*k*(foliage?1.09:1));
+    }
   }
   const quad=(a,b,c,d,col)=>{tri(a,b,c,col);tri(a,c,d,col)};
   function stem(a,b,r){
@@ -86,17 +92,22 @@ function plant(T,kind,variant,lod,swatches){
     const twist=rng()*TAU;
     for(let j=0;j<density;j++){
       const a=twist+j/density*TAU,q=v(Math.cos(a),0,Math.sin(a)),side=v(-q.z,0,q.x);
-      const m=origin.clone().addScaledVector(q,r*.56);m.y+=r*.19;
-      const tip=origin.clone().addScaledVector(q,r);tip.y+=r*(.31+tilt*Math.sin(a)+rng()*.14);
+      const m=origin.clone().addScaledVector(q,r*.56);m.y+=r*(.205+.10*Math.sin(3*a+variant));
+      const tip=origin.clone().addScaledVector(q,r);tip.y+=r*(.42+tilt*Math.sin(a)+rng()*.19);
       const l=m.clone().addScaledVector(side,r*.31*spread),right=m.clone().addScaledVector(side,-r*.31*spread);
-      tri(origin,l,m,c,[.61,1.02,1.16]);tri(origin,m,right,c,[.76,1.08,.91]);
+      // In the far silhouette each petal needs only the two outer folds.
+      if(lod===2){
+        tri(origin,l,tip,c,[.68,.96,1.14]);tri(origin,tip,right,c,[.68,1.14,.90]);
+        continue;
+      }
+      tri(origin,l,m,c,[.38,.83,1.08]);tri(origin,m,right,c,[.38,1.08,.78]);
       if(!far&&r>.033){
         // Roll the outer lip around a slightly asymmetric cup. Two broad
         // shoulders and a high middle prevent the old pointed-star outline.
         const span=r*spread*.21;
         const L=tip.clone().addScaledVector(side,span).addScaledVector(q,-r*.104);
         const R=tip.clone().addScaledVector(side,-span*.91).addScaledVector(q,-r*.086);
-        const curl=r*(.074+.049*Math.sin(a*7+variant));
+        const curl=r*(.12+.08*Math.sin(a*7+variant));
         L.y+=curl;R.y+=curl*.61;m.y-=r*.064;
         tri(l,L,m,c,[.86,1.27,1.04]);tri(m,L,R,c,[1.04,1.22,1.13]);
         tri(m,R,right,c,[1.04,1.13,.91]);tri(L,tip,R,c,[1.15,1.29,1.11]);
@@ -108,7 +119,7 @@ function plant(T,kind,variant,lod,swatches){
     for(let j=0;j<5;j++){
       const a=j*2.399+variant,r=.10+rng()*.07,y=.10+rng()*.15;
       const p=v(Math.cos(a)*r,kind===1?y+.19:y,Math.sin(a)*r);
-      if(j<3)blade(v(0,.02,0),a,.21,.055,.154);
+      if(j<3)blade(v(0,.008,0),a,.216,.062,kind===1?.277:.166);
       cup(p,kind===1?.053:.074,j%3===0?inside:petal,4,1.48,.4);
     }
   }else if(kind===0){
@@ -127,7 +138,6 @@ function plant(T,kind,variant,lod,swatches){
         end.y+=.009;cup(end,r*.16,heart,5,1.69,.2);
         blade(mid,a+.22,.15,.043,.082);
       }
-      if(!far){end.y+=.008;cup(end,r*.22,heart,4,1.3)}
     }
   }else if(kind===1){
     // Upright blue-violet spires with many separated florets and small bracts.
@@ -149,7 +159,7 @@ function plant(T,kind,variant,lod,swatches){
       const end=v(r*Math.cos(a),.16+rng()*.122,r*Math.sin(a));
       stem(root,end,.004);blade(mid,a+.8,.082,.018,.05);blade(mid,a-1.22,.081,.016,.016);
       const size=.043+rng()*.019;
-      cup(end,size,petal,far?5:10,.92,.44);
+      cup(end,size,petal,far?5:9,1.01,.44);
       end.y+=.008;cup(end,size*.42,heart,far?4:7,1.4,.18);
     }
   }
@@ -188,13 +198,13 @@ export function addBeds(T,root,height,plan){
     shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
       T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;',''));
   };
-  material.customProgramCacheKey=()=>'park-petals-v2';
+  material.customProgramCacheKey=()=>'park-petals-v3';
   const rng=randomSource(208271),o=new T.Object3D(),c=new T.Color(),parts=[],groups=new Map();
   function batch(g,list,label,lod){
     const mesh=new T.InstancedMesh(g,material,list.length);
     list.forEach(({x,z,s,h,yaw,tint},i)=>{
       o.position.set(x,height(x,z)+.003,z);o.scale.set(s,h,s);o.rotation.y=yaw;o.updateMatrix();
-      mesh.setMatrixAt(i,o.matrix);c.setRGB(tint*(.98+rng()*.09),tint,tint*(.96+rng()*.09));mesh.setColorAt(i,c);
+      mesh.setMatrixAt(i,o.matrix);c.setRGB(tint*(.92+rng()*.18),tint,tint*(.93+rng()*.17));mesh.setColorAt(i,c);
     });
     mesh.userData.fixedInstances=mesh.userData.plantTile=true;
     mesh.receiveShadow=true;mesh.name='Sommerbeet · '+label+' / '+lod;

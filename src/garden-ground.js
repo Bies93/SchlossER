@@ -95,13 +95,25 @@ export function pathNetwork(T){
       // Baked canopy contact shade uses the wall-dampness channel.
       for(const {x,z,h,backdrop} of canopies){
         if(backdrop||z>-17)continue;
-        const r=h*.37,fade=ctx.createRadialGradient(x,z,0,x,z,r);
-        fade.addColorStop(0,'#ffffff');fade.addColorStop(.105,'#ddd');
-        fade.addColorStop(.215,'#777');fade.addColorStop(.59,'#343434');fade.addColorStop(1,'#000');
-        ctx.fillStyle=fade;ctx.beginPath();ctx.arc(x,z,r,0,Math.PI*2);ctx.fill();
+        const r=h*.395,fade=ctx.createRadialGradient(x,z,0,x,z,r);
+        fade.addColorStop(0,'#fff');fade.addColorStop(.14,'#f4f4f4');
+        fade.addColorStop(.235,'#9b9b9b');fade.addColorStop(.53,'#444');fade.addColorStop(1,'#000');
+        ctx.fillStyle=fade;ctx.fillRect(x-r,z-r,2*r,2*r);
+        // Uneven canopy ambient occlusion, independent of the moving sun.
+        // Each lobe is baked once into the existing blue channel.
+        for(let i=0;i<4;i++){
+          const a=x*.36+z*.13+i*2.4,reach=r*(.47+.13*Math.cos(a*7));
+          const u=x+Math.sin(a)*reach,v=z+Math.cos(a)*reach,w=r*(.43+.12*Math.sin(a*5));
+          const lobe=ctx.createRadialGradient(u,v,0,u,v,w);
+          lobe.addColorStop(0,'#707070');lobe.addColorStop(1,'#000');
+          ctx.fillStyle=lobe;ctx.fillRect(u-w,v-w,2*w,2*w);
+        }
       }
     });
-    channel(3,()=>{for(const p of beds){stroke(p.points,p.width+.14,126);stroke(p.points,p.width,255)}});
+    channel(3,()=>{for(const p of beds){
+      stroke(p.points,p.width+.52,29);stroke(p.points,p.width+.24,83);
+      stroke(p.points,p.width+.085,174);stroke(p.points,p.width,255);
+    }});
     const tex=new T.DataTexture(data,c.width,c.height);
     tex.colorSpace=T.NoColorSpace;tex.anisotropy=2;tex.generateMipmaps=true;
     tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;tex.needsUpdate=true;

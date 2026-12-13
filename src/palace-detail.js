@@ -70,19 +70,20 @@ function weathered(T,type){
           vec3 mineral=mix(vec3(.288,.303,.291),vec3(.530,.519,.475),macro*.49+.32);
           float quartz=smoothstep(.57,.82,shot*.78+pore*.22);
           float fleck=1.-smoothstep(.23,.43,shot*.73+pore*.27);
-          float lower=(1.-smoothstep(.045,.46,fp.y))*.18;
+          float lower=(1.-smoothstep(.025,.61,fp.y))*.41;
           float porosity=smoothstep(.34,.77,stain+macro*.14-.05);
           float runoff=porosity*(${crown?'.25':base?'.13':paving?'.12':'.12+.13*smoothstep(1.81,2.62,fp.y)'})+lower;
           float copper=exp(-abs(fp.y-3.11)*15.)*smoothstep(.37,.75,stain)*${crown?'.77':'.13'};
           diffuseColor.rgb=mineral*(.94+quartz*.28-fleck*.43)*mix(vec3(1.),vec3(.64,.66,.53),runoff);
           diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.66,.85,.68),copper);
-          ${paving?'diffuseColor.rgb*=.82;':''}
+          ${paving?`float distanceToBase=max(abs(fp.x)-1.085,abs(fp.z)-.983);
+             diffuseColor.rgb*=.77*(.53+.47*smoothstep(.0,.32,distanceToBase));`:''}
           vec2 plane=abs(upN.y)>.62?fp.xz:abs(upN.z)>.65?fp.xy:fp.zy;
           float grit=friedHash(vec3(floor(plane*285.),17.));
           float grain=(1.-smoothstep(.002,.012,d))*(grit-.5);
           float bed=exp(-abs(fp.y-.727)*18.)+.83*exp(-abs(fp.y-2.606)*6.);
           float streak=smoothstep(.40,.76,friedNoise(vec3(plane.x*26.,fp.y*1.6,2.1)));
-          diffuseColor.rgb*=(.98+.49*grain+.23*(shot-.5)-.14*bed-.12*streak*runoff);
+          diffuseColor.rgb*=(.96+.63*grain+.27*(shot-.5)-.32*bed-.31*streak*runoff);
           diffuseColor.rgb*=mix(vec3(1.),vec3(.49,.65,.55),streak*smoothstep(2.15,3.2,fp.y)*.45);
           float friedRough=clamp(.78+.13*pore+.13*runoff-quartz*.07,.66,.96);
         `}
@@ -96,11 +97,15 @@ function weathered(T,type){
        vec3 faceLight=normalize(vec3(1.37,.33,2.1)-fp);
        float warmEdge=max(dot(faceLight,upN),0.);
        float sideEdge=max(dot(normalize(vec3(-1.6,.64,-.21)-fp),upN),0.);
+       ${bronze?`vec3 crownNormal=inverseTransformDirection(normal,viewMatrix);
+         float skyLight=smoothstep(-.68,.9,crownNormal.y);
+         outgoingLight+=(1.-.84*friedrichLamps)*(
+           vec3(.024,.043,.043)*skyLight*(.59+.69*oxide)+vec3(.067,.051,.026)*edge);`:''}
        outgoingLight+=friedrichLamps*(diffuseColor.rgb+vec3(.021,.017,.013))*
          (vec3(.94,.561,.244)*(.079+.84*warmEdge)+vec3(.69,.75,.91)*sideEdge*.43);
        #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey=()=> 'friedrich-bronze-granite-3-'+type;
+  m.customProgramCacheKey=()=> 'friedrich-bronze-granite-4-'+type;
   return m;
 }
 

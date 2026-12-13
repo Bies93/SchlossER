@@ -31,12 +31,12 @@ function leafAtlas(T){
         c.save();c.translate(x+ux*len*t+uy*stalk,y+uy*len*t-ux*stalk);
         c.rotate(a+side*(.52+rng()*1.02));
         const l=(24+rng()*41)*(1.16-t*.36),h=l*(oak?.31:.34),hue=(oak?72:82)+rng()*28,
-          sat=30+rng()*23,lum=29+rng()*22;
+          sat=28+rng()*22,lum=28+t*9+rng()*17;
         const tone=c.createLinearGradient(-h,0,h,-l*.74);
-        tone.addColorStop(0,'hsl('+hue+' '+sat+'% '+(lum*.82)+'%)');
+        tone.addColorStop(0,'hsl('+hue+' '+sat+'% '+(lum*.71)+'%)');
         tone.addColorStop(.46,'hsl('+hue+' '+sat+'% '+(lum*1.11)+'%)');
         tone.addColorStop(.63,'hsl('+(hue+3)+' '+sat+'% '+(lum*.93)+'%)');
-        tone.addColorStop(1,'hsl('+(hue+7)+' '+sat+'% '+(lum*.83)+'%)');c.fillStyle=tone;
+        tone.addColorStop(1,'hsl('+(hue+7)+' '+sat+'% '+(lum*.96)+'%)');c.fillStyle=tone;
         c.beginPath();c.moveTo(0,0);
         if(oak){
           for(let s=1;s<=12;s++){
@@ -50,7 +50,10 @@ function leafAtlas(T){
           c.bezierCurveTo(h*1.43,-l*.47,h*.39,l*.13,0,0);
         }
         c.closePath();c.fill();
-        c.save();c.clip();c.strokeStyle='rgba(38,59,19,.22)';c.lineWidth=1.7;c.stroke();c.restore();
+        // Catch light along one edge and shade the opposite fold.
+        c.save();c.clip();c.strokeStyle='rgba(232,227,155,.36)';c.lineWidth=2.2;
+        c.beginPath();c.moveTo(-h*.91,-l*.40);c.quadraticCurveTo(-h*.74,-l*.76,0,-l);c.stroke();
+        c.restore();c.save();c.clip();c.strokeStyle='rgba(38,59,19,.22)';c.lineWidth=1.7;c.stroke();c.restore();
         c.strokeStyle='rgba(213,214,155,.38)';c.lineWidth=.85;
         c.beginPath();c.moveTo(0,-1);c.quadraticCurveTo(-h*.095,-l*.52,0,-l*.92);
         for(let v=1;v<=3;v++){
@@ -90,10 +93,11 @@ function treeVariant(T,variant,hero,lite=false){
     for(let k=0;k<2;k++)for(let j=0;j<=sides;j++){
       const t=j/sides*TAU,radial=u.clone().multiplyScalar(Math.cos(t)).addScaledVector(v,Math.sin(t));
       const flare=Math.max(0,1-(k?b:a).y/3.2);
-      const r=(k?r1:r0)*(1+.079*Math.cos(t*3+variant)+flare*.123*Math.cos(5*t+variant));
+      const r=(k?r1:r0)*(1+.075*Math.cos(t*3+variant)+flare*.145*Math.cos(5*t+variant)
+        +.038*Math.sin(7*t+variant*3+a.y*.45));
       part.p.push(...(k?b:a).clone().addScaledVector(radial,r));
       part.n.push(...radial.addScaledVector(axis,(r0-r1)/length).normalize());
-      part.u.push(j/sides,(k*length+a.y)/1.6);
+      part.u.push(j/sides*(r0>.30?2:1),(k*length+a.y)/1.97);
       const tint=(.81+.19*(.5+.5*Math.cos(t+variant)))*(1-.29*flare);
       part.c.push(tint,tint,tint);
     }
@@ -108,29 +112,58 @@ function treeVariant(T,variant,hero,lite=false){
     const normal=raw.clone().multiplyScalar(.46).add(V(origin.x*.079,.59,origin.z*.079)).normalize();
     const i=part.p.length/3,x=(tile%2)*.5,y=(1-Math.floor(tile/2))*.5,pad=.009;
     const uv=[[x+pad,y+pad],[x+.5-pad,y+pad],[x+.5-pad,y+.5-pad],[x+pad,y+.5-pad]];
-    const folded=part===detail||part===middle;
+    const folded=part===detail||(part===middle&&size>2.08);
     const knots=folded?[[-1,-1],[0,-1],[1,-1],[-1,1],[0,1],[1,1]]:[[-1,-1],[1,-1],[1,1],[-1,1]];
     // Baked inner shade + crown rim. No new lights or per-frame colour work.
     const edge=T.MathUtils.smoothstep(Math.hypot(origin.x,origin.z),1.15,5.55);
     const crown=T.MathUtils.smoothstep(origin.y,h*.46,h*.99);
     const sideLight=(.5+.5*Math.cos(Math.atan2(origin.z,origin.x)-2.28))*(.30+.70*edge);
-    const lift=.49+.34*edge+.22*crown+.11*sideLight,young=.36*edge+.43*crown+.21*sideLight;
+    const lift=.35+.44*edge+.29*crown+.13*sideLight,young=.36*edge+.43*crown+.21*sideLight;
     for(const [a,b] of knots){
       const bend=folded&&a===0?.108*size:0;
       part.p.push(...origin.clone().addScaledVector(u,a*size*.5).addScaledVector(v,b*size*.5).addScaledVector(raw,bend));
       part.n.push(...normal.clone().addScaledVector(u,-a*.26).normalize());
       part.u.push(uv[0][0]+(uv[1][0]-uv[0][0])*(a*.5+.5),uv[0][1]+(uv[2][1]-uv[0][1])*(b*.5+.5));
       const light=shade*lift*(.87+.15*(b*.5+.5)+(folded&&a===0?.048:0));
-      part.c.push(light*((oak?.91:.84)+.21*young),light,light*((oak?.94:1.04)-.15*young));
+      part.c.push(light*((oak?.86:.77)+.31*young),light*(.95+.10*young),light*((oak?1.13:1.22)-.29*young));
     }
     if(folded)part.idx.push(i,i+1,i+4,i,i+4,i+3,i+1,i+2,i+5,i+1,i+5,i+4);
     else part.idx.push(i,i+1,i+2,i,i+2,i+3);
   }
   const h=oak?14.1:16.8,root=(oak?.55:.43)*(hero?1.18:1),phase=rng()*TAU;
-  const at=t=>V(Math.sin(phase+t*2)*t*.91+(hero==='sweep'?2.32:hero==='fork'?-1.37:hero==='bank'?-2.87:hero==='court'?1.04:.26)*t*Math.abs(t),
-    -.18+h*t,Math.cos(phase+t*2)*t*.66);
-  const rads=[root*1.28,root*.77,root*.60,root*.44,root*.29,root*.17,.035];
-  for(let j=0;j<6;j++)branch(at(j/6-.006),at((j+1)/6+.007),rads[j],rads[j+1],j<2&&!lite?(hero?22:14):hero?13:lite?7:10);
+  // A low sweep followed by a counter-bend, preserving the climbable tree.
+  const bow=t=>hero==='court'?0:Math.sin(t*5.7)*(.29+.27*Math.cos(phase+t*6.));
+  const at=t=>V(bow(t)*Math.cos(phase)+Math.sin(phase+t*2)*t*.91+(hero==='sweep'?2.32:hero==='fork'?-1.37:hero==='bank'?-2.87:hero==='court'?1.04:.26)*t*Math.abs(t),
+    -.18+h*t,Math.cos(phase+t*2)*t*.66+bow(t)*Math.sin(phase));
+  if(hero==='court'){
+    // The accessible knot and its hollow use this exact trunk profile.
+    const rads=[root*1.28,root*.77,root*.60,root*.44,root*.29,root*.17,.035];
+    for(let j=0;j<6;j++)branch(at(j/6-.006),at((j+1)/6+.007),rads[j],rads[j+1],j<2?22:13);
+  }else{
+    // One skin across the bends. Neighbouring sections share rings, including
+    // their normals, grain and vertex colours, right up to the crown.
+    const profile=[[-.006,1.42],[.045,.99],[.12,.808],[.245,.72],[.39,.556],[.51,.446],
+      [.66,.317],[.813,.202],[1.007,.064]];
+    const sides=lite?7:hero?18:12;
+    for(let i=0;i<profile.length;i++){
+      const [t,width]=profile[i],center=at(t),flare=Math.max(0,1-t*6.4);
+      const axis=at(t+.022).sub(at(t-.022)).normalize();
+      for(let j=0;j<=sides;j++){
+        const a=j*TAU/sides+phase+t*.48,flute=Math.cos(5*a+phase+t*2);
+        const radial=V(Math.sin(a),0,-Math.cos(a));
+        const radius=root*width*(1+.064*Math.sin(a*3+variant)+(.028+.15*flare)*flute);
+        const point=center.clone().addScaledVector(radial,radius);
+        const n=radial.addScaledVector(axis,-radial.dot(axis)+.047+flare*.27).normalize();
+        const value=(.88+.09*Math.sin(a+variant))*(1-.35*flare)*(.95+.06*flute);
+        bark.p.push(...point);bark.n.push(...n);bark.c.push(value,value,value);
+        bark.u.push(2*j/sides,point.y/2.09);
+        if(i>0&&j<sides){
+          const q=i*(sides+1)+j,b=q-sides-1;
+          bark.idx.push(b,q,q+1,b,q+1,b+1);
+        }
+      }
+    }
+  }
   // Tapered runners fork at the soil line. No new materials or draw calls.
   if(!lite)for(let i=0;i<7;i++){
     const a=phase+i*2.3999,span=root*(1.71+.53*Math.cos(i*13.4));
@@ -149,15 +182,21 @@ function treeVariant(T,variant,hero,lite=false){
       const p=V(x*.51-z*.14,.107,z*.58+x*.12),q=V(x*.20,.35,z*.19);
       branch(V(x,-.069,z),p,.027,root*.15,7);
       branch(p,q,root*.16,root*.249,8);branch(q,V(0,.63+rng()*.54,0),root*.251,root*.326,9);
-    }else branch(V(x,-.028,z),V(0,.64+rng()*.50,0),.032,root*.31,lite?5:7);
+    }else{
+      const foot=V(x*.58-z*.09,.065,z*.58+x*.09),join=at((.87+rng()*.35)/h);
+      join.x+=x*.13;join.z+=z*.13;
+      branch(V(x,-.067,z),foot,.025,root*.235,5);
+      branch(foot,join,root*.24,root*.56,lite?5:7);
+    }
   }
   if(lite){
     for(let t=0;t<5;t++){
       const count=[4,6,7,6,4][t],r0=(oak?5.94:4.56)*Math.sin((.18+t*.176)*Math.PI)**.63;
       for(let j=0;j<count;j++){
         const a=j*TAU/count+t*2.37+phase+(rng()-.5)*.72,r=r0*(.78+rng()*.39);
-        const A=at(.34+t*.12),c=V(Math.cos(a),0,Math.sin(a));
-        const B=c.clone().multiplyScalar(r*.63).add(V(A.x*.53,A.y+1.45,A.z*.52));
+        const A=at(.335+t*.12+.047*Math.sin(phase+j*4.28+t*3.1)),c=V(Math.cos(a),0,Math.sin(a));
+        const bend=.39*Math.sin(phase+2.7*j+t);
+        const B=c.clone().multiplyScalar(r*.55).add(V(A.x*.76+bend*c.z,A.y+1.04+bend,A.z*.76-bend*c.x));
         const C=c.clone().multiplyScalar(r).add(V(A.x*.57,A.y+2.69+rng()*1.1,A.z*.55));
         const mass=B.clone().lerp(C,.69);
         branch(A,B,root*(.29-t*.031),root*.086,5);branch(B,C,root*.086,.015,5);
@@ -176,19 +215,28 @@ function treeVariant(T,variant,hero,lite=false){
     const t=tier/(tiers-1),count=tier===tiers-1?3:oak?5:4;
     const rC=(oak?6.1:4.5)*Math.pow(Math.sin((t*.79+.13)*Math.PI),oak?.53:.78);
     for(let j=0;j<count;j++){
-      const start=at(.305+t*.50+(rng()-.5)*.153);
+      const start=at(.31+t*.50+(rng()-.5)*.178+.035*Math.sin(phase*2+3.1*j+tier));
       const a=phase+j*TAU/count+tier*1.29+(rng()-.5)*1.02;
       const reach=hero==='sweep'?1+.34*Math.cos(a):hero==='spire'?.82:hero==='fork'?1+.21*Math.cos(a*2+.6):
         hero==='bank'?1.15+.29*Math.cos(a-.71):hero==='court'?.93+.26*Math.cos(a+1.26):1;
       const lobe=1+.14*Math.cos(a*3+phase+t*.65)+.093*Math.sin(2*a-tier*.72);
       const r=rC*(.58+rng()*.52)*reach*lobe;
-      const elbow=V(start.x+Math.cos(a-.18)*r*.57,start.y+.31+rng()*.97,start.z+Math.sin(a-.18)*r*.57);
+      const crotch=a+.33*Math.sin(j*3.75+tier+phase);
+      const elbow=V(start.x+Math.cos(crotch)*r*.45,start.y+.14+rng()*1.23,start.z+Math.sin(crotch)*r*.45);
       const rise=hero==='spire'?2.45:hero==='fork'&&tier>1?2.01:hero==='bank'?.67:1.18;
       const tip=V(Math.cos(a)*r+start.x*.6,start.y+rise+rng()*1.75,Math.sin(a)*r),thick=root*(.37-.22*t)*(.81+rng()*.4);
-      const k=elbow.clone().lerp(tip,.49).add(V(.23*Math.sin(a),-.17+.77*rng(),-.29*Math.cos(a)));
-      branch(start,elbow,thick,thick*.57,8);branch(elbow,k,thick*.57,thick*.34,7);branch(k,tip,thick*.34,.022,7);
+      const k=elbow.clone().lerp(tip,.49).add(V(.32*Math.sin(a),-.39+.74*rng(),-.33*Math.cos(a)));
+      if(tier<2){
+        // Give the large lower limbs a raised collar and a sag before the tip.
+        const crook=start.clone().lerp(elbow,.44);
+        crook.x+=.145*Math.sin(a);crook.z-=.145*Math.cos(a);
+        crook.y+=.21*Math.sin(a*3)+.075;
+        branch(start,crook,thick*1.14,thick*.79,7);
+        branch(crook,elbow,thick*.81,thick*.57,6);
+      }else branch(start,elbow,thick,thick*.57,6);
+      branch(elbow,k,thick*.57,thick*.34,6);branch(k,tip,thick*.34,.022,5);
       for(let b=0;b<3;b++){
-        const d=(b===1?-1:1)*(.40+rng()*.59),pos=elbow.clone().lerp(tip,b*.29);
+        const d=(b===1?-1:1)*(.40+rng()*.59),pos=b===2?k.clone().lerp(tip,.29):elbow.clone().lerp(k,b*.71);
         const q=pos.clone().add(V(Math.cos(a+d)*(1.13+rng()*1.25),.43+rng()*.95,Math.sin(a+d)*(1.13+rng()*1.25)));
         branch(pos,q,thick*.27,.011,5,twigs);
         if(hero||b===0){
@@ -267,6 +315,9 @@ function airyLeaf(T,material,sway){
         transformed.z+=cos(twig*.81+erlCanopyTime*1.09+erlSeed.x*.21)*wind*.10;
       `);
     shader.fragmentShader=shader.fragmentShader
+      // Cards represent leaf clusters. Their normals describe the curved canopy
+      // on both sides, so the back of a card must not face straight down.
+      .replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;',''))
       .replace('#include <common>','#include <common>\nuniform float rainShade;')
       .replace('#include <color_fragment>',`#include <color_fragment>
         diffuseColor.rgb*=mix(vec3(1.02,1.015,.979),vec3(.72,.814,.759),rainShade);
@@ -275,11 +326,11 @@ function airyLeaf(T,material,sway){
         'vec3 irradiance = dotNL * directLight.color;',
         `float pass = max(0.0,-dot(geometryNormal,directLight.direction));
         float transmission=pow(max(0.,dot(-geometryViewDir,directLight.direction)),6.);
-        vec3 irradiance=(vec3(dotNL)+pass*vec3(.28,.34,.134)
-          +transmission*(.17+.56*pass)*vec3(1.35,1.04,.34))*directLight.color;`
+        vec3 irradiance=(vec3(dotNL)+pass*vec3(.41,.44,.19)
+          +transmission*(.13+.49*pass)*vec3(1.35,1.04,.34))*directLight.color;`
       ));
   };
-  material.customProgramCacheKey=()=>key+'-leaf-depth-v2';
+  material.customProgramCacheKey=()=>key+'-leaf-depth-v3';
 }
 function undergrowth(T){
   const dst=buffers(),r=randomSource(31855);
@@ -361,7 +412,7 @@ const heroes=['sweep','spire','fork','bank','court'];
 export function treePlan(T,treeSites,height){
   const rng=randomSource(42274);
   const treeBins=new Map(),roots=[];
-  const tones={wine:[1.23,.44,.60],deep:[.83,.92,.86],fresh:[1.10,1.06,.79]};
+  const tones={wine:[1.47,.40,.65],deep:[.79,.93,1.05],fresh:[1.12,1.10,.88]};
   for(const {x,z,h,species,hero,backdrop=false,infill=false,tone} of treeSites){
     const oak=species==='oak',i=infill?11+(oak?0:1):hero?6+heroes.indexOf(hero):(oak?0:3)+Math.floor(rng()*3),s=h/(oak?14.1:16.8);
     const sx=s*((infill?.93:.84)+rng()*.28),sz=s*((infill?.92:.86)+rng()*.26);
@@ -387,7 +438,7 @@ export function plantGarden(T,group,world,treeSites,coverage,height,shrubSites=[
     side:T.DoubleSide,vertexColors:true});
   const wood=new T.MeshStandardMaterial({...repeatSet(T,'bark',512),roughness:1,vertexColors:true});
   wood.normalScale.setScalar(.96);
-  wood.customProgramCacheKey=()=> 'park-bark-relief-v3';
+  wood.customProgramCacheKey=()=> 'park-bark-relief-v4';
   wood.onBeforeCompile=shader=>{
     shader.uniforms.woodRain=rain;
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 barkPos;')
@@ -399,9 +450,11 @@ export function plantGarden(T,group,world,treeSites,coverage,height,shrubSites=[
         vec3 wideBark=texture2D(map,barkUv).rgb;
         float barkPatch=smoothstep(.053,.21,wideBark.g+.035*sin(barkPos.x*17.+barkPos.y*3.));
         float moss=footShade*barkPatch*(.31+.46*smoothstep(-.4,.28,barkPos.z));
+        float lichen=smoothstep(.094,.14,wideBark.g)*smoothstep(.043,.085,diffuseColor.g);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.235,.254,.153),lichen*.75);
         diffuseColor.rgb*=mix(vec3(.94,.94,.96),vec3(1.28,1.16,.94),barkPatch);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.094,.119,.041)*(.51+wideBark.g*3.),moss);
-        diffuseColor.rgb*=1.-.23*woodRain;
+        diffuseColor.rgb*=(1.-.23*woodRain)*(.57+.43*smoothstep(.0,.56,barkPos.y));
       `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor-.29*woodRain,.46,.99);');
   };
   const nearLeaf=leaf.clone(),midLeaf=leaf.clone();

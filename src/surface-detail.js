@@ -33,16 +33,21 @@ export function repeatSet(T,kind,size=512) {
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const a=noise(0,x,y)-.5,b=noise(1,x,y)-.5,c=noise(2,x,y)-.5,f=rng()-.5;
     if(kind==='lawn'){
-      const v=a*5+b*7+c*13+f*8,dry=clamp(.22+a*.56+b*.40,0,1);
-      write(x,y,78+v+dry*21,102+v+dry*8,44+v*.67+dry*9,a*.066+b*.12+c*.115+f*.026,231+15*c);
+      const v=a*4+b*9+c*14+f*9,dry=clamp(.16+a*.51+b*.40,0,1);
+      write(x,y,71+v+dry*24,104+v+dry*9,48+v*.67+dry*9,a*.066+b*.12+c*.115+f*.026,231+15*c);
     } else if(kind==='grit'){
       const v=a*9+b*13+c*12+f*12;
       write(x,y,181+v,164+v,137+v*.88,a*.085+b*.16+c*.20+f*.082,227+17*b);
     } else if(kind==='bark'){
-      const furrow=Math.abs(Math.sin((x/size*18+b*.33+c*.12)*Math.PI));
-      const seam=Math.pow(1-furrow,7),v=66+a*22+b*22+c*18+f*12-seam*19;
-      const moss=clamp(.14+a*.8+b*.29,0,.55);
-      write(x,y,v+9-moss*16,v+2+moss*4,v-9,.18+furrow*.07+c*.045-seam*.16,230+13*c);
+      // Intersect two warped, periodic grains, breaking the grooves into plates.
+      const grain=x/size*17+a*.71+b*.31+c*.095;
+      const furrow=Math.abs(Math.sin(grain*Math.PI));
+      const crack=Math.abs(Math.sin((grain*2-a*.39+b*.33)*Math.PI));
+      const seam=Math.pow(1-furrow,5)*(.82+.53*c)+Math.pow(1-crack,8)*(.44+.6*b);
+      const lip=clamp((crack-.51)*2,0,1)*clamp((.69-furrow)*2,0,1);
+      const v=72+a*25+b*19+c*22+f*20-seam*41+lip*15;
+      const moss=clamp(.17+a*.95+b*.35,0,.63);
+      write(x,y,v+9-moss*16,v+2+moss*4,v-10,.18+furrow*.09+c*.075-seam*.22+lip*.058,228+18*c);
     } else if(kind==='plaster'){
       const v=a*11+b*8+c*5+f*2;
       write(x,y,225+v,223+v,218+v,a*.01+b*.035+c*.086+f*.037,221+b*21+c*12);
@@ -158,9 +163,9 @@ export function repeatSet(T,kind,size=512) {
             continue;
           }
           const mix=clamp(w+.64-Math.abs(s),0,1)*.72,rib=s===0?8:0,shade=s>0?6:0;
-          write(xx,yy,lerp(color[k],72+light+warm*27+rib-shade,mix),
-            lerp(color[k+1],95+light*.90+warm*9+rib-shade,mix),
-            lerp(color[k+2],42+light*.45+warm*12+rib*.55-shade,mix),
+          write(xx,yy,lerp(color[k],67+light+warm*24+rib-shade,mix),
+            lerp(color[k+1],99+light*.9+warm*12+rib-shade,mix),
+            lerp(color[k+2],46+light*.48+warm*11+rib*.55-shade,mix),
             lerp(height[n],.077+Math.sin(t*Math.PI)*.103+rib*.005,mix),rough[k]-1.1*mix);
         }
       }
@@ -168,9 +173,9 @@ export function repeatSet(T,kind,size=512) {
   }else if(kind==='grit'){
     // Pebbles with a buried side, a chipped shoulder and a quartz highlight.
     // These are filtered into the same PBR mipmaps as the fine gravel.
-    for(let i=0;i<1340;i++){
+    for(let i=0;i<1780;i++){
       const x=Math.floor(rng()*size),y=Math.floor(rng()*size);
-      const r=1.6+Math.pow(rng(),2.3)*5.2,ratio=.51+rng()*.49;
+      const r=1.75+Math.pow(rng(),2.3)*5.35,ratio=.51+rng()*.49;
       const a=rng()*Math.PI,c=Math.cos(a),s=Math.sin(a),w=Math.ceil(r+1);
       const hue=rng(),value=126+87*rng(),sun=rng()*.64+.27;
       for(let j=-w;j<=w;j++)for(let k=-w;k<=w;k++){
@@ -293,19 +298,22 @@ export function sculptureMaterials(sculptures,finish){
                 float mineralGrain=erlNoise(vec2(erlWorld.x+.54*erlWorld.z,erlWorld.y+.43*erlWorld.z)*47.);
                 float deposit=erlNoise(vec2(erlWorld.x+erlWorld.z*.33,erlWorld.y*.47)*6.);
                 float moss=smoothstep(.57,.84,pat*.42+deposit*.38+.20*mineralGrain);
-                diffuseColor.rgb*=mix(vec3(.86+.25*mineralGrain),vec3(.54,.62,.40),moss*.62);
+                diffuseColor.rgb*=mix(vec3(.80+.37*mineralGrain),vec3(.54,.62,.40),moss*.62);
                 diffuseColor.rgb*=.84+.16*smoothstep(.44,1.34,erlWorld.y)+.11*w.y;
                 float joint=1.-smoothstep(.007,.025,abs(fract(phase+.5)-.5));
                 float lip=smoothstep(9.16,9.32,radius)*(1.-smoothstep(.658,.708,erlWorld.y))*smoothstep(.28,.36,erlWorld.y);
-                diffuseColor.rgb*=mix(vec3(.95+.11*erlHash(vec2(floor(phase+.5),2.5))),vec3(.39,.38,.32),joint*.12*lip);
-                diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.78,.85,.65),waterContact*lip*.51);`:''}
+                diffuseColor.rgb*=mix(vec3(.95+.11*erlHash(vec2(floor(phase+.5),2.5))),vec3(.34,.32,.28),joint*.30*lip);
+                diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.57,.74,.54),waterContact*lip*.81);`:''}
               ${rock?`float strip=erlNoise(vec2(erlWorld.x*.88+erlWorld.z*.51,erlWorld.y*13.5+erlWorld.x*.89));
                 float dark=smoothstep(.69,.86,strip)*.27+(1.-smoothstep(1.1,4.1,erlWorld.y))*.15;
                 float pits=erlNoise(vec2(erlWorld.x*.82+erlWorld.z*.48,erlWorld.y)*34.);
                 float seams=1.-smoothstep(.018,.091,abs(strip-.45+.14*(pat-.5)));
                 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.31,.274,.217),.36);
                 diffuseColor.rgb*=mix(vec3(1.095,1.06,.99),vec3(.49,.53,.42),dark+waterContact*.31);
-                diffuseColor.rgb*=(.86+.25*pits)*(1.-.24*seams);`:''}`}
+                float soak=1.-smoothstep(.45,1.43,erlWorld.y+.37*(pat-.5));
+                float under=1.-smoothstep(-.4,.15,normalize(cross(dFdx(erlWorld),dFdy(erlWorld))).y);
+                diffuseColor.rgb*=(.81+.35*pits)*(1.-.32*seams-.19*under);
+                diffuseColor.rgb*=mix(vec3(1.),vec3(.49,.61,.52),soak*(.63+.37*strip));`:''}`}
           `).replace('#include <roughnessmap_fragment>',
             '#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+(pat-.5)*'+(bronze?'.36':'.17')+(bronze?'':'-waterContact*.28')+',.27,.96);');
         if(bronze)shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>',
@@ -319,7 +327,7 @@ export function sculptureMaterials(sculptures,finish){
           normal=normalize(normal+(grain-normal*dot(normal,grain))*${granite?'.13':'.22'}*(1.-waterContact*.35));
         `);
       };
-      m.customProgramCacheKey=()=> 'erl-carving-v5-'+bronze+'-'+wet+'-'+granite+'-'+rim+'-'+rock;
+      m.customProgramCacheKey=()=> 'erl-carving-v6-'+bronze+'-'+wet+'-'+granite+'-'+rim+'-'+rock;
       prepared.set(src,m);
     }
     o.material=m;
@@ -329,7 +337,7 @@ export function sculptureMaterials(sculptures,finish){
 export function gardenMaterials(T,mask,ext) {
   const turf=repeatSet(T,'lawn',768), stone=repeatSet(T,'grit',512);
   const ground=new T.MeshStandardMaterial({...turf,roughness:1,metalness:0});
-  ground.normalScale.setScalar(.62);
+  ground.normalScale.setScalar(.72);
   const gravel=new T.MeshStandardMaterial({...stone,roughness:1,metalness:0,side:T.DoubleSide});
   gravel.normalScale.setScalar(.58);
   const uv=T.ShaderChunk.uv_vertex; // world scale for meshes imported with unrelated UV layouts
@@ -375,25 +383,32 @@ export function gardenMaterials(T,mask,ext) {
       float wornPath=compact*smoothstep(.18,.83,rake)*verge;
       float wetTrack=rainLoad*smoothstep(.38,.75,.47*macro+.27*rake+.34*damp+.36*compact)*verge;
       float dryTuft=smoothstep(.49,.81,macro*.48+.32*scatter+.2*grit)*(1.-damp);
-      diffuseColor.rgb*=mix(vec3(.84,.90,.86),vec3(1.35,1.09,.73),dryTuft);
+      diffuseColor.rgb*=mix(vec3(.81,.93,.97),vec3(1.29,1.08,.85),dryTuft);
       // Low-frequency colour sits in world coordinates, never in the tile.
-      diffuseColor.rgb *= mix(vec3(.94,.97,.93),vec3(1.12,1.04,.96),macro);
+      diffuseColor.rgb *= mix(vec3(.82,.88,.97),vec3(1.14,1.09,.92),macro);
       float parkCut=(1.-smoothstep(34.,67.,abs(erlWorld.x)))*(1.-smoothstep(75.,124.,-erlWorld.z));
       float mow=smoothstep(-.48,.48,cos((erlWorld.x+erlWorld.z*.045)*.647+(macro-.5)*.18))-.5;
-      diffuseColor.rgb *= 1.+mow*(.050+parkCut*.068)*mix(.62,1.,macro)*(1.-verge)*(1.-bed);
+      diffuseColor.rgb *= 1.+mow*(.055+parkCut*.125)*mix(.66,1.,macro)*(1.-verge)*(1.-bed);
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.185,.150,.091), soil*(.45+.25*compact));
       vec3 gravelTone=mix(vec3(1.075,.974,.915),vec3(.93,.94,.97),damp);
-      gravelTone*=mix(.91,1.045,.34*macro+.66*compact);
+      gravelTone*=mix(.85,1.065,.36*macro+.64*compact)*(.94+.11*rake);
       diffuseColor.rgb = mix(diffuseColor.rgb,texture2D(erlGritAlbedo,fine).rgb*gravelTone,verge);
       diffuseColor.rgb*=mix(vec3(.93,.934,.924),vec3(1.05,1.02,.96),grit+compact*.26);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.148,.107,.068)*(.72+scatter*.62),shoulder*(.41+.38*damp));
       diffuseColor.rgb*=mix(vec3(1.),vec3(.49,.58,.47),damp*.81);
       float gravelEdge=1.-smoothstep(.12,1.56,max(length(dFdx(fine)),length(dFdy(fine)))*13.);
       diffuseColor.rgb*=1.-.054*wornPath-.238*rainLoad-.174*wetTrack;
-      diffuseColor.rgb*=1.+verge*((looseStone-.5)*.19*gravelEdge-.073*trackShade);
+      diffuseColor.rgb*=1.+verge*((looseStone-.5)*.28*gravelEdge-.104*trackShade);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.09,.062,.036),
         smoothstep(.49,.932,scatter)*shoulder*.56);
-      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.092,.063,.042)*(.81+scatter*.41),bed*.92);
+      // Reuse the mask and filtered grain to seat roots and flower borders.
+      float border=smoothstep(.22,.75,bed+.15*(scatter-.5));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.079,.054,.032)*(.61+scatter*.44+grit*.39),border);
+      diffuseColor.rgb*=1.-.24*smoothstep(.045,.65,bed);
+      float rootZone=smoothstep(.58,.93,damp+.15*(scatter-.5)+.095*(rake-.5))*(1.-verge)*(1.-bed);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.057,.036,.018)*(.41+.64*grit+.78*looseStone),rootZone);
+      float dapple=smoothstep(.25,.78,.62*rake+.38*macro);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.56,.68,.77)+.31*dapple,damp);
       float grove=smoothstep(82.,137.,-erlWorld.z);
       float litter=grove*(1.-verge)*(1.-bed)*smoothstep(.24,.81,damp*.84+.34*rake+.21*scatter);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.113,.066,.029)*(.51+.57*grit+.64*looseStone),litter*.82);
@@ -402,7 +417,7 @@ export function gardenMaterials(T,mask,ext) {
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.071,.061,.033)*(.65+.57*scatter+.38*grit),mud);
       float lawnRadius=length(vec2(max(0.,abs(erlWorld.x)-4.75),erlWorld.z+47.));
       float toe=1.-smoothstep(9.78,10.43,lawnRadius);
-      diffuseColor.rgb*=1.-.55*toe;
+      diffuseColor.rgb*=(1.-.55*toe)*(1.-.44*smoothstep(.83,1.,damp));
       diffuseColor.rgb*=mix(vec3(1.),vec3(.87,1.04,.91),(1.-verge)*(1.-bed)*(1.-smoothstep(64.,90.,-erlWorld.z)));
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       roughnessFactor = clamp(mix(roughnessFactor,texture2D(erlGritRough,fine).g,verge)-damp*.11-compact*.035,.61,1.0);
@@ -422,6 +437,6 @@ export function gardenMaterials(T,mask,ext) {
       #include <clearcoat_normal_fragment_begin>
     `);
   };
-  ground.customProgramCacheKey=()=> 'erl-turf-mask-v6';
+  ground.customProgramCacheKey=()=> 'erl-turf-mask-v7';
   return {ground,gravel,gritSet:stone};
 }

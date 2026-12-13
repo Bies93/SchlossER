@@ -15,23 +15,37 @@ export const turfTriangleCap=({base,fine})=>base.max*4+fine.max*BLADES*3;
 function coverTexture(T){
   const w=256,h=96,pixels=new Uint8Array(w*h*4),rng=randomSource(8041);
   // RGB dilation avoids dark edges when the cutouts are minified.
-  for(let i=0;i<pixels.length;i+=4)pixels.set([92,113,53],i);
+  for(let i=0;i<pixels.length;i+=4)pixels.set([104,133,66],i);
   for(let j=0;j<2;j++)for(let i=0;i<20;i++){
     const x=18+(i+rng()*.87)*10.6+(j-.5)*5.3,base=rng()*3.0;
-    const H=(23+rng()*62)*(j===1?1:.89),W=.77+rng()*1.48,lean=(rng()-.5)*(13+H*.53);
+    const H=(23+rng()*62)*(j===1?1:.84),W=1.09+rng()*1.78,lean=(rng()-.5)*(17+H*.61);
     const warm=rng(),tone=rng();
     for(let y=Math.ceil(base);y<base+H;y++){
       const q=(y-base)/H,c=x+lean*q*q+(j-.5)*2*q;
-      const wid=W*Math.pow(1-q,.72)*(.48+.73*Math.min(1,q*5));
+      const flag=(i+3*j)%7===0;
+      const wid=W*Math.pow(1-q,.64)*(.59+.73*Math.min(1,q*5))
+        +(flag?Math.max(0,1-Math.abs(q-.61)*3)*1.48:0);
       for(let u=Math.max(0,Math.floor(c-wid-1));u<=Math.min(w-1,Math.ceil(c+wid+1));u++){
         const a=Math.max(0,Math.min(1,wid+.55-Math.abs(u-c)));
         if(!a)continue;
         const idx=(y*w+u)*4,alpha=pixels[idx+3]/255,out=a+alpha*(1-a);
         const rib=(1-Math.min(1,Math.abs(u-c)/Math.max(.9,wid)))*5;
-        const l=26*q+16*tone+rib-7*(1-q)**4;
-        const rgb=[89+l+warm*17,110+l*.94+warm*10,51+l*.58+warm*12];
+        const l=28*q+15*tone+rib-11*(1-q)**4;
+        const rgb=[79+l+warm*17,110+l*.94+warm*11,59+l*.53+warm*11];
         for(let k=0;k<3;k++)pixels[idx+k]=(rgb[k]*a+pixels[idx+k]*alpha*(1-a))/out;
         pixels[idx+3]=out*255;
+      }
+    }
+  }
+  // Low clover leaves baked into the tuft, at no cost in geometry.
+  for(const [x,y,a] of [[43,15,.9],[169,24,1.3],[222,11,.05]]){
+    for(let i=0;i<3;i++){
+      const c=Math.cos(a+i*2.0944),s=Math.sin(a+i*2.0944);
+      for(let v=-10;v<=10;v++)for(let u=-10;u<=10;u++){
+        const along=u*c+v*s,cross=u*s-v*c;
+        if((along-5)**2/23+cross*cross/12>1)continue;
+        const t=along*3+(Math.abs(cross)<.5?17:0)-(cross<0?6:0);
+        pixels.set([65+t,115+t,52+.7*t,255],((y+v)*w+x+u)*4);
       }
     }
   }
@@ -83,7 +97,7 @@ function bladeGeometry(T,seed){
 }
 function grassMaterial(T,map,range){
   const m=new T.MeshLambertMaterial({
-    side:T.DoubleSide,map,color:map?0xffffff:0x778e4c,vertexColors:!map,alphaTest:map?.37:0
+    side:T.DoubleSide,map,color:map?0xffffff:0x739650,vertexColors:!map,alphaTest:map?.29:0,alphaToCoverage:!!map
   });
   m.onBeforeCompile=sh=>{
     windShader(sh);sh.uniforms.wetGrass=rain;
@@ -102,11 +116,11 @@ function grassMaterial(T,map,range){
     // Flipping this authored normal down on back faces caused dark spikes.
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float wetGrass;')
       .replace('#include <color_fragment>',`#include <color_fragment>
-        diffuseColor.rgb*=mix(vec3(1.025,1.,.945),vec3(.68,.77,.71),wetGrass);
+        diffuseColor.rgb*=mix(vec3(.72,.79,.99),vec3(.50,.62,.75),wetGrass);
       `).replace('#include <normal_fragment_begin>',
       T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;',''));
   };
-  m.customProgramCacheKey=()=>map?'park-turf-cover-v1':'park-turf-blades-v3';
+  m.customProgramCacheKey=()=>map?'park-turf-cover-v2':'park-turf-blades-v4';
   return m;
 }
 export const turfBoxDist=(b,x,z)=>{
@@ -137,8 +151,9 @@ function scatter(coverage,roots,bits,emit){
       if(rootGrid.get(id(a,b))?.some(t=>(a-t.x)**2+(b-t.z)**2<t.r**2))continue;
     }
     const formal=(Math.abs(a)<32&&b>-74)||(a< -35&&a> -65&&b> -85&&b< -26);
-    const w=.77+seed()*.46,h=(formal?.56:.64)+seed()*(formal?.38:.48);
-    const yaw=(seed()<.66?(Math.floor((a+b*.045)/4.85)&1)*Math.PI:seed()*Math.PI*2)+(seed()-.5)*1.43;
+    const ripple=Math.sin(a*1.63+b*.96)*Math.sin(b*.69-a*.33);
+    const w=.76+seed()*.53,h=((formal?.58:.62)+seed()*(formal?.38:.53))*(1+ripple*(formal?.14:.24));
+    const yaw=(seed()<.66?(Math.floor((a+b*.045)/4.85)&1)*Math.PI:seed()*Math.PI*2)+(seed()-.5)*2.12+ripple*.64;
     const tint=Math.floor(seed()*7),fine=seed()<.46;
     emit(index,a,b,w,h,yaw,tint,fine);
   }
@@ -173,7 +188,7 @@ export function turfTiles(coverage,roots,bits){
 export function plantParkTurf(T,parent,coverage,height,roots,bits){
   const root=new T.Group();root.name='Schlossrasen · kurze Halme und Nahdetail';parent.add(root);
   const grids=turfTiles(coverage,roots,bits);
-  const tints=[0xf4fbdc,0xfff7dc,0xf0f9e2,0xfaf7e3,0xe9f0d5,0xe9f6e0,0xfffadf].map(c=>new T.Color(c));
+  const tints=[0xf4fbef,0xfff7ee,0xf0f9f1,0xfaf7e3,0xe9f0e5,0xe9f6f0,0xfffaeb].map(c=>new T.Color(c));
   const pose=new T.Object3D(),layers=['base','fine'].map((name,j)=>{
     const range={value:new T.Vector2()},g=j?bladeGeometry(T,142891):coverGeometry(T),
       material=grassMaterial(T,j?null:coverTexture(T),range);

@@ -45,7 +45,7 @@ function dressPauli(T,root,m,far){
    turned('granite',[[.01,h-.016],[r-.048,h-.016],[r-.039,h+.103],[r-.014,h+.113],[r,h+.13],[r-.007,h+.146],[r-.03,h+.156],[.01,h+.156]]);
    for(let j=0;j<26;j++){
      const a=(j+i*.36)*tau/26,s=Math.sin(a),c=Math.cos(a);
-     curve('joint',[[(r-.29)*s,h+.158,(r-.29)*c],[(r-.03)*s,h+.158,(r-.03)*c],[r*s,h+.132,r*c],[(r-.037)*s,h+.044,(r-.037)*c]],.005,5,4);
+     curve('joint',[[(r-.29)*s,h+.158,(r-.29)*c],[(r-.03)*s,h+.158,(r-.03)*c],[r*s,h+.132,r*c],[(r-.037)*s,h+.044,(r-.037)*c]],.005,4,3);
    }
  }
  turned('granite',[[3.10,.448],[3.16,.476],[3.17,.523],[3.11,.55],[2.91,.561],[2.90,.653],[2.99,.686],
@@ -117,7 +117,13 @@ function dressPauli(T,root,m,far){
    }
    oval('bronze',0,4.813,.865,.070,.051,.062);oval('dark',0,4.795,.916,.036,.022,.010);
    const path=Array.from({length:17},(_,j)=>{const t=j/16;return [0,4.793+.47*t-4.078*t*t,.925+1.63*t];});
-   jet(path,.011);
+   jet(path,.019);
+   // The fine splash fans meet the four wave origins in the basin material.
+   if(!far)for(let j=0;j<7;j++){
+     const a=j*2.4+i,dx=Math.sin(a)*(.095+.017*j),dz=.083*Math.cos(a);
+     curve('jet',[[0,1.18,2.555],[dx*.41,1.27+.06*Math.sin(j*13.9),2.555+dz*.46],
+       [dx,1.177,2.555+dz]],[.018,.010,.004],5,4);
+   }
  });
  // Portrait medallions in carved frames; the fourth side is the donor panel.
  for(let i=0;i<4;i++)place(0,0,0,i*Math.PI/2,1,()=>{

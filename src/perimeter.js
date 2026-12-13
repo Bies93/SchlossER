@@ -1,5 +1,5 @@
-import {addSchlossplatz} from './schlossplatz.js';
-import {plazaPaving} from './plaza-paving.js';
+import {addSchlossplatz,PLAZA_TREES} from './schlossplatz.js';
+import {shadeCourt} from './plaza-paving.js';
 import {CITY_FLOOR, PERIMETER, GATES} from './world-layout.js';
 import {townGlass,townLettering} from './town-details.js';
 import {addCityFrontage} from './city-frontages.js';
@@ -63,7 +63,19 @@ export function addPerimeter(T,scene,world,finish) {
   townGlass(materials.glass);townGlass(materials.litGlass);townGlass(materials.shopGlass);
   materials.houseStone.color.setHex(0xfaf6ee);
   materials.lintel.color.setHex(0xfffaf0);
-  materials.doors.color.setHex(0xc8b69e);
+  // The door map contains very dark oak. Use its grain as luminance so
+  // the painted wood of each frontage remains visible in indirect light.
+  materials.doors.color.setHex(0xfff6eb);
+  materials.doors.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      #ifdef USE_MAP
+        vec3 oak=texture2D(map,vMapUv).rgb;
+        float fiber=sqrt(dot(oak,vec3(.35,.52,.13)));
+        diffuseColor.rgb*=.46+1.86*fiber;
+      #endif
+    `);
+  };
+  materials.doors.customProgramCacheKey=()=> 'markt-eiche-1';
   materials.roof.color.setHex(0xe1e7f2);
   materials.sash.roughness=.55;
   materials.trimLine.metalness=.29;
@@ -357,7 +369,7 @@ export function addPerimeter(T,scene,world,finish) {
   }
 
   const plaza=new T.Mesh(planGeometry(T,CITY_FLOOR,-.046,6,[WC_OUTLINE,LAB_OUTLINE,SOUTH_HATCH_OUTLINE]),materials.paving.clone());
-  plazaPaving(plaza.material);
+  shadeCourt(T,PERIMETER,PLAZA_TREES,plaza.material,materials.walk);
   plaza.material.vertexColors=false;plaza.receiveShadow=true;plaza.name='Schlossplatz • durchgehendes Pflaster';
   root.add(plaza);
   addSchlossplatz(T,root,world);

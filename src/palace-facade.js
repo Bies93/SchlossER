@@ -73,6 +73,13 @@ function pairedWindows(T,root,M,side){
         bar('cut',s*half,base,0,crest,.106,.185);
         bar('stone',s*half,base+.085,0,crest+.087,.047,.202);
       }
+      // A stepped inner archivolt and radial shell in the triangular field.
+      for(const s of [-1,1])bar('cut',s*(half-.34),base+.036,0,crest-.081,.044,.155);
+      for(let j=-5;j<=5;j++){
+        const a=j*.224,rad=(east?.235:.293)*(1-.018*Math.abs(j));
+        bar('cut',Math.sin(a)*.06,base+.075,Math.sin(a)*rad,base+.068+Math.cos(a)*rad,.037,.179);
+      }
+      box('cut',-.087,.087,base+.033,base+.139,.118,.207);
       if(!east)for(let j=-4;j<=4;j++){
         const x=j*.258;
         box('cut',x-.067,x+.067,sill-.48,sill-.203,-.02,.103);
@@ -167,7 +174,24 @@ function leaves(T,root,M,d){
         for(const y of [a,b])panel(rail,L+.145,R-.145,y-.024,y+.025,.04,.068);
       }
     }
+    // Brushed kick plates, framed hinge straps and small turned bosses all
+    // live in the moving leaf's existing batches, including the hall side.
+    panel('bronze',L+.069,R-.069,.026,.128,.036,.048);
+    const boss=new T.SphereGeometry(1,7,4),mx=new T.Matrix4();
+    for(const y of [.435,2.1]){
+      const x=side<0?L+.049:R-.049,tip=x-side*.249;
+      panel('metal',Math.min(x,tip),Math.max(x,tip),y-.027,y+.027,.063,.078);
+      for(const u of [.066,.186,.249]){
+        const r=u>.24?.037:.016;
+        k.geometry('bronze',boss,mx.makeScale(r,r,.017).setPosition(x-side*u,y,.080));
+      }
+    }
     const lock=center-side*.376,y=east?1.00:1.10;
+    for(const z of [-.079,.089]){
+      k.geometry('bronze',boss,mx.makeScale(.065,.102,.017).setPosition(lock,y+.024,z));
+      k.geometry('metal',boss,mx.makeScale(.026,.030,.026).setPosition(lock,y+.046,z+.017*Math.sign(z)));
+    }
+    boss.dispose();
     panel('metal',lock-.044,lock+.044,y-.085,y+.084,.066,.092);
     const ring=new T.TorusGeometry(east?.043:.054,.009,7,14);
     k.geometry('bronze',ring,new T.Matrix4().makeTranslation(lock,y-.015,.112));
@@ -190,6 +214,17 @@ function portalPlanters(T,root){
   const materials={clay:matte(0xae6e50),rim:matte(0xbf8869),soil:matte(0x41332b),stem:matte(0x675341),
     petal:matte(0xe15072,T.DoubleSide),rose:matte(0x9f2143,T.DoubleSide),leaf0:matte(0x35512e,T.DoubleSide),leaf1:matte(0x4b6639,T.DoubleSide),leaf2:matte(0x627b48,T.DoubleSide)};
   const k=architectureKit(T,root,materials),rand=randomSource(51447);
+  for(const key of ['clay','rim']){
+    materials[key].onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        vec3 terracotta=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
+        float turned=.033*sin(terracotta.y*163.);
+        float stain=.5+.5*sin(dot(terracotta.xz,vec2(34.,17.))+turned*4.);
+        diffuseColor.rgb*=(.73+.33*smoothstep(-.05,.34,terracotta.y)+turned)*(.91+.14*stain);
+      `);
+    };
+    materials[key].customProgramCacheKey=()=> 'erl-portal-clay';
+  }
   const V=(x,y,z)=>new T.Vector3(x,y,z),up=V(0,1,0),center=V(0,0,0),rot=new T.Quaternion();
   const pot=new T.LatheGeometry([[.0,.029],[.21,.029],[.235,.062],[.24,.106],[.281,.348],[.29,.379],
     [.288,.443],[.255,.449],[.246,.429],[.237,.340],[.181,.079],[.0,.079]].map(([x,y])=>new T.Vector2(x,y)),21);
@@ -198,7 +233,14 @@ function portalPlanters(T,root){
   const branch=new T.CylinderGeometry(.014,.028,1,6),matrix=new T.Matrix4();
   const sites=[[2.27,PORTALS.west.z+.83],...GARDEN_POTS];
   sites.push([4.90,13.07],[8.33,10.22],[15,10.22],[24.98,10.22],[31.63,10.22]);
-  const petal=new T.SphereGeometry(1,5,3);
+  // Curled petals share one low-poly cup instead of a sphere per floret.
+  const petal=new T.BufferGeometry(),corners=[],faces=[];
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI/3;
+    corners.push(Math.cos(a),.28+.27*(i%2),Math.sin(a));faces.push(6,(i+1)%6,i);
+  }
+  corners.push(0,-.66,0);
+  petal.setAttribute('position',new T.Float32BufferAttribute(corners,3));petal.setIndex(faces);petal.computeVertexNormals();
   for(const [x,pz] of sites)for(const side of [-1,1]){
     const px=side*x,base=-.073;
     const height=x<3?(side>0?1.02:.82):.57+rand()*.16;
@@ -214,12 +256,12 @@ function portalPlanters(T,root){
       for(let f=0;f<10;f++){
         const angle=f*2.39996,dx=Math.cos(angle),dz=Math.sin(angle),r=.068*Math.sqrt(f/10);
         const c=tip.clone().add(V(r*dx,.066-.060*(f/10),r*dz));
-        const q=new T.Quaternion().setFromEuler(new T.Euler(.6*dz,angle,-.6*dx));
-        k.geometry(f%3?'petal':'rose',petal,matrix.compose(c,q,V(.036,.024,.030)));
+        const q=new T.Quaternion().setFromEuler(new T.Euler(.85*dz,angle,-.85*dx,'ZXY'));
+        k.geometry((f+n+(x|0))%4?'petal':'rose',petal,matrix.compose(c,q,V(.048,.038,.045)));
       }
       for(let j=0;j<16;j++){
         const angle=a+j*2.39996,dx=Math.cos(angle),dz=Math.sin(angle),b=origin.clone().lerp(tip,.40+rand()*.62);
-        const width=.022+rand()*.025,span=.080+rand()*.056;
+        const width=.031+rand()*.033,span=.096+rand()*.076;
         const m=b.clone().add(V(dx*span*.49,.044+rand()*.024,dz*span*.49)),t=b.clone().add(V(dx*span,.031,dz*span));
         const left=m.clone().add(V(-dz*width,-.016,dx*width)),right=m.clone().add(V(dz*width,-.010,-dx*width));
         const key='leaf'+((j+n)%3),uv=[0,0,0,1,1,1];

@@ -187,6 +187,26 @@ export function addCityFrontage(T,edge,frame,kit){
     }
   }
 
+  function bracketSign(x,base,span,trade,wood){
+    // Project the same shop identity along the pedestrian's sightline.
+    const dark=c(0x363735),brass=c(0xce9b56),d=.22,far=d+span;
+    b('trimLine',x-.053,x+.053,base+.17,base+.59,.026,.13,dark);
+    b('trimLine',x-.021,x+.021,base+.47,base+.506,.11,far+.079,dark);
+    for(const z of [d+.14,far-.14]){
+      b('trimLine',x-.012,x+.012,base+.235,base+.47,z-.013,z+.013,dark);
+      b('trimLine',x-.023,x+.023,base+.413,base+.45,z-.022,z+.022,brass);
+    }
+    const a=base+.49;
+    for(const side of [-1,1]){
+      const point=(u,y,v)=>p(x+side*v,y,d+span*.5-side*u);
+      const end=side*(span*.5+.085);
+      tri('trimLine',point(0,a,.018),point(end,a,.018),point(end,a+.155,.018),dark);
+      lettering.label(point,0,base+.03,.043,span-.057,.207,trade);
+    }
+    b('sash',x-.037,x+.037,base+.012,base+.249,d,far,wood);
+    for(const y of [base,base+.25])b('trimLine',x-.047,x+.047,y,y+.019,d-.016,far+.016,brass);
+  }
+
   function portal(lo,hi,face,depth,head,style,stone,wood,wall){
     const m=(lo+hi)*.5,w=(hi-lo)*.5,rise=style==='round'?.48:0;
     const spring=head-rise,base=.038;
@@ -196,7 +216,9 @@ export function addCityFrontage(T,edge,frame,kit){
       for(const [bot,top] of [[base+.18,base+.77],[base+.89,spring-.17]]){
         if(top<=bot)continue;
         b('doors',a,z,bot,top,depth+.035,depth+.072,wood.clone().multiplyScalar(1.22));
-        surf('sash',a+.048,z-.048,bot+.041,top-.046,depth+.075,wood.clone().multiplyScalar(.81));
+        surf('doors',a+.048,z-.048,bot+.041,top-.046,depth+.075,wood.clone().multiplyScalar(1.04));
+        surf('trimLine',a+.036,z-.036,bot+.038,bot+.061,depth+.077,c(0xba8861));
+        surf('sash',a+.041,z-.041,top-.075,top-.047,depth+.077,c(0x34251f));
       }
     }
     for(const a of [m-.093,m+.093]){
@@ -267,11 +289,17 @@ export function addCityFrontage(T,edge,frame,kit){
       const tint=style==='gable'?wallTint:roofTint;
       tri(end,d,a,u,tint);tri(end,e,g,v,tint);
     }
+    // Ridge caps and individually spaced chimney pots break up the roofline.
+    b('trimLine',l+hip-.043,r-hip+.043,peak-.018,peak+.072,ridge-.089,ridge+.089,roofTint.clone().multiplyScalar(.69));
     if(w>5.6){
       const x=l+w*.68,cw=w>12?.58:.43,z=-depth*.57;
       b('houseStone',x-cw/2,x+cw/2,peak-.75,peak+.49,z-.42,z+.023,c(0xbfa793));
       b('trimLine',x-cw/2-.068,x+cw/2+.068,peak+.44,peak+.548,z-.48,z+.074,metal);
-      b('trimLine',x-cw*.28,x+cw*.26,peak+.54,peak+.597,z-.33,z-.10,slotDark);
+      for(const side of [-1,1]){
+        const u=x+cw*.214*side,top=peak+.78+.033*side;
+        b('tileRoof',u-.078,u+.078,peak+.544,top,z-.273,z-.11,c(0xcb8865));
+        b('trimLine',u-.092,u+.092,top-.036,top+.018,z-.286,z-.098,slotDark);
+      }
     }
   }
 
@@ -297,6 +325,7 @@ export function addCityFrontage(T,edge,frame,kit){
       b('sash',l+.063,r-.063,2.77,3.257,.05,.152,tint);
       for(const h of [2.755,3.231])b('trimLine',l+.044,r-.044,h,h+.045,.119,.191,c(0xb39455));
       lettering.label(p,x,2.79,.156,span,.43,business);
+      if(step>1.91&&w>4.6)bracketSign(l+(entry+.5)*step,2.335,1.05,business,tint);
     }
     const houseNo=(id*3+i*2)%64;
     const numberX=l+(entry+.5)*step+(entry===0?1:-1)*Math.min(step*.475,civic?1.14:1.034);
@@ -327,15 +356,21 @@ export function addCityFrontage(T,edge,frame,kit){
           if(r-x<.001||v-u<.001)return;
           const at=(a,h)=>p(a,h,face),back=(a,h)=>p(a,h,-.413);
           const shade=wall.clone().multiplyScalar(.69);
-          quad('stucco',at(r,u),back(r,u),back(r,v),at(r,v),shade);
-          quad('stucco',back(x,u),at(x,u),at(x,v),back(x,v),shade);
-          quad('stucco',at(x,v),at(r,v),back(r,v),back(x,v),wall);
-          quad('stucco',back(x,u),back(r,u),at(r,u),at(x,u),shade);
+          // Only the opening and genuine wall returns need side faces.
+          // Coincident side walls between adjoining bays produced bright seams.
+          if(x===a){
+            quad('stucco',at(lo,y),back(lo,y),back(lo,cap),at(lo,cap),shade);
+            if(j===0||central)quad('stucco',back(x,u),at(x,u),at(x,v),back(x,v),shade);
+          }else if(r===z){
+            quad('stucco',back(hi,y),at(hi,y),at(hi,cap),back(hi,cap),shade);
+            if(j===bays-1||central)quad('stucco',at(r,u),back(r,u),back(r,v),at(r,v),shade);
+          }else if(v===y)quad('stucco',at(x,v),at(r,v),back(r,v),back(x,v),wall);
+          else quad('stucco',back(x,u),back(r,u),at(r,u),at(x,u),shade);
           const eave=v===yTop,top=Math.max(u,v-(eave?.24:v===y?.102:.04)),band=Math.max(u,top-(eave?.43:.235));
           const strip=(a,h,base,tip)=>{
             if(h-a>.0001)quad('stucco',at(x,a),at(r,a),at(r,h),at(x,h),base,x,a,tip);
           };
-          const deep=wall.clone().multiplyScalar(eave?.39:.54);
+          const deep=wall.clone().multiplyScalar(eave?.24:.42);
           strip(u,band,row===0&&u===groundY?shade:wall,wall);
           strip(band,top,wall,deep);
           strip(top,v,deep,deep);
@@ -412,7 +447,10 @@ export function addCityFrontage(T,edge,frame,kit){
       }
     }
     if(w>3.75){
-      const x=civic?r-.254:seed%2?l+.132:r-.214,pipe=c(0x928c85);
+      const x=civic?r-.254:seed%2?l+.132:r-.214,pipe=c(seed%3?0x777a76:0x688076);
+      b('trimLine',x-.042,x+.042,.041,.86,.064,.156,c(0x4f524d));
+      b('trimLine',x-.089,x+.089,yTop-.32,yTop-.091,.060,.206,pipe);
+      surf('sash',x-.093,x+.094,.47,yTop-.28,.026,c(0x766957));
       b('trimLine',x-.034,x+.035,.22,yTop-.132,.071,.142,pipe);
       for(const y of [.77,g+.22,yTop-.475])
         b('trimLine',x-.051,x+.050,y,y+.045,.037,.147,pipe.clone().multiplyScalar(.80));

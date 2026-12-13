@@ -39,7 +39,11 @@ function positionPatch(shader,normals=false){
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
     ${names}
     uniform float erlFacadeNight,erlFacadeRain;
-    float palHash(vec2 p){return fract(sin(dot(p,vec2(87.53,31.19)))*41762.297);}
+    float palHash(vec2 p){
+      vec3 h=fract(p.xyx*vec3(.1031,.1030,.0973));
+      h+=dot(h,h.yzx+33.33);
+      return fract((h.x+h.y)*h.z);
+    }
     float palBell(float x){return exp(-x*x);}
     float palNoise(vec2 p){
       vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -81,7 +85,11 @@ function stoneShader(material,role){
       float upright=1.-smoothstep(.17,.55,abs(pn.y));
       // Darken the actual rustication beds in place; don't stamp a second
       // grid onto the window surrounds and projecting profile stones.
-      float joint=(base*course*.40+(1.-base)*fineJoint*.11)*upright*min(1.,pier);
+      float endJoint=mix(abs(fract(chain/1.24+mod(upperRow,2.)*.5)-.5),
+        abs(fract(chain/1.10+mod(row,2.)*.5)-.5),base);
+      float closeJoint=1.-smoothstep(.013,.066,fwidth(chain));
+      float joint=(base*course*.37+(1.-base)*fineJoint*.14+
+        .18*smoothstep(.486,.500,endJoint)*closeJoint)*upright*min(1.,pier);
       if(role>.5)joint*=.29;
       float underEave=smoothstep(15.01,16.31,py)*(1.-smoothstep(16.38,16.61,py));
       float belt=palBell((py-4.55)*4.7)*min(1.,pier);
@@ -93,7 +101,22 @@ function stoneShader(material,role){
         float below=py<2.?1.11-py:py<7.?5.85-py:10.99-py;
         float runoff=palBell((axis-.90)*6.)*smoothstep(-.05,.11,below)*exp(-max(0.,below)*1.6);
         weather+=upright*(.31*runoff*(.3+streak)+.16*sill*(1.-smoothstep(.85,1.14,axis)));
-        weather+=.15*palBell((axis-1.28)*9.)*smoothstep(4.5,5.,py)*upright;
+        // Contact under the window stools and beside the projecting pilasters.
+        // Match the staggered piers on the returns and the central double bay.
+        float opening=1.-smoothstep(.86,1.20,axis);
+        float cheek=palBell((axis-.93)*7.4);
+        float head=py<4.4?3.77:py<10.05?9.03:14.11;
+        float jamb=smoothstep(-.24,.05,-below)*(1.-smoothstep(-.12,.26,py-head));
+        float radial=length(vec2(px,max(0.,py-2.53)));
+        float portalShade=1.-smoothstep(.03,.38,abs(radial-1.67));
+        weather+=upright*(.21*palBell((axis-1.28)*9.)*smoothstep(4.5,5.,py)
+          +.22*jamb*cheek+.27*opening*palBell((below-.09)*6.6)
+          +.23*portalShade*step(py,4.52));
+        weather+=.15*palBell((py-4.34)*7.)+.08*palBell((py-15.72)*3.);
+        // A darker damp plinth, with pale mineral traces along the drying front.
+        float tide=py-.39-.11*coarse-.063*streak;
+        stone*=mix(vec3(.69,.73,.695),vec3(1.),smoothstep(-.23,.32,tide));
+        stone+=vec3(.075,.063,.045)*palBell(tide*12.)*streak;
         stone*=mix(vec3(1.015,.995,.934),vec3(1.105,1.026,.916),coarse);
         if(pz<0.){
           float damp=smoothstep(.57,.84,streak*.67+coarse*.33)*(1.-smoothstep(.2,2.4,py));
@@ -103,9 +126,10 @@ function stoneShader(material,role){
         }
       }
       weather+=(base*.038+foot*.24)*(.45+.72*streak);
-      float faces=(.87+tile*.24+coarse*.095)*(.955+grit*.087);
+      float faces=(.86+tile*.23+coarse*.111)*(.958+grit*.086);
       if(role>.5&&role<1.5){
-        faces=mix(faces,1.025,.37);
+        faces=mix(faces,1.083,.45);
+        weather+=.09*max(0.,-pn.y);
         float outerFace=smoothstep(8.95,9.61,abs(pz))+smoothstep(32.85,33.65,px);
         weather+=min(1.,outerFace)*(.13*max(pn.y,0.)+.22*max(-pn.y,0.))*mix(.66,1.25,streak);
       }
@@ -142,7 +166,7 @@ function stoneShader(material,role){
       #include <opaque_fragment>
     `);
   };
-  material.customProgramCacheKey=()=> 'erl-palace-exterior-stone-v5-'+role;
+  material.customProgramCacheKey=()=> 'erl-palace-exterior-stone-v6-'+role;
 }
 
 function glassShader(mat){
@@ -160,16 +184,32 @@ function glassShader(mat){
          float foliage=smoothstep(.20,.29,ray.y+.23*palNoise(vec2(u*.18,ray.y*6.))+.065*sheet);
          horizon=mix(vec3(.045,.081,.064),vec3(.245,.321,.401),foliage);
        }
-       float bay=abs(palaceP.x)<6.7?round(palaceP.x*.21):round(palaceP.x/3.33-.5);
-       float room=palHash(vec2(bay,floor((palaceP.y+.18)*.20)));
-       float drape=smoothstep(.73,.85,room)*(.76+.24*sin(35.*palaceP.x));
-       diffuseColor.rgb=diffuseColor.rgb*(.62+sheet*.29)+horizon*(.38+.34*sheet);
-       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.233,.175,.112),drape*.64);
+       float front=step(8.7,abs(palaceP.z));
+       float axis=mix(palaceP.z,palaceP.x,front);
+       float center=1.-step(1.59,abs(axis));
+       float bay=mix(floor(axis/3.33)*3.33+1.665,sign(axis)*.775,center);
+       float level=step(4.52,palaceP.y)+step(10.36,palaceP.y);
+       float room=palHash(vec2(bay+9.3*sign(palaceP.z),level));
+       float sill=level<.5?1.19:level<1.5?5.91:11.12;
+       float high=(palaceP.y-sill)/(level<.5?2.45:2.87);
+       float paneX=(axis-bay)*mix(1.18,1.57,center);
+       float deep=1.-.52*smoothstep(.66,1.05,abs(paneX))-.34*smoothstep(.74,1.02,high);
+       float behind=paneX+mix(ray.z,ray.x,front)*.33;
+       float folds=.74+.11*cos(behind*29.)+.09*cos(behind*51.);
+       float drape=smoothstep(.28,.92,room)*smoothstep(.34+room*.18,.75,abs(behind))*folds;
+       float blind=step(.78,room)*smoothstep(.58,.65,high+.2*sheet);
+       float glare=pow(1.-abs(mix(ray.x,ray.z,front)),3.);
+       vec3 interior=mix(vec3(.012,.017,.024),vec3(.145,.105,.069),drape+blind*.36);
+       vec3 reflected=horizon*mix(.29,.64,sheet)*mix(.74,1.16,room);
+       diffuseColor.rgb=(interior+reflected+diffuseColor.rgb*.24)*max(.23,deep);
+       float roomLight=smoothstep(.55,.79,room)*max(.16,deep)*(.43+drape*.62+.4*blind);
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
        roughnessFactor=clamp(roughnessFactor+(sheet-.5)*.16-.07*erlFacadeRain,.16,.43);
     `).replace('#include <opaque_fragment>',`
+       outgoingLight+=reflected*(.15+.68*glare)*(1.-.86*erlFacadeNight);
+       outgoingLight+=vec3(.16,.074,.025)*roomLight*(1.-erlFacadeNight);
        if(erlFacadeNight>.5){
-         float glowBay=smoothstep(.625,.79,room);
+         float glowBay=roomLight;
          float curtain=.81+.11*cos(38.*palaceP.x)+.067*cos(18.*palaceP.x);
          float bandY=fract((palaceP.y-.42)/5.08);
          float lamp=palBell((bandY-.54)*3.1);
@@ -178,7 +218,7 @@ function glassShader(mat){
        #include <opaque_fragment>
     `);
   };
-  mat.customProgramCacheKey=()=> 'erl-palace-exterior-skyglass-v5';
+  mat.customProgramCacheKey=()=> 'erl-palace-exterior-skyglass-v6';
 }
 
 // The main hipped surface uses four continuous slopes instead of tens of

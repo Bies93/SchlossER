@@ -93,10 +93,10 @@ export function makeFountain(T,scene,original,quest,humans){
         float collar=smoothstep(.86,.995,rim)*(1.-line);
         float froth=smoothstep(.53,.87,rill)*collar;
         float basinLight=smoothstep(4.5,8.7,length(q));
-        diffuseColor.rgb*=(.75+.39*bed+.105*caustic);
+        diffuseColor.rgb*=(.71+.52*bed+.19*caustic);
         float stoneBank=smoothstep(2.2,4.8,length(vec2(p.x,(p.y+47.)*1.2)));
         diffuseColor.rgb*=mix(vec3(.72,.83,.72),vec3(1.025,1.06,.96),stoneBank);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.124,.135,.074),rim*(.33+bed*.28));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.101,.143,.106),rim*(.33+bed*.28));
         diffuseColor.rgb*=vec3(1.0-line*.34)*(1.0-.38*erlNight);
         diffuseColor.rgb*=mix(vec3(.64,.86,1.04),vec3(1.09,1.07,.91),basinLight);
         diffuseColor.rgb+=vec3(.31,.38,.32)*froth;
@@ -129,19 +129,24 @@ export function makeFountain(T,scene,original,quest,humans){
         reflected=.57*reflected+.215*(texture2D(poolImage,uvPool+spread)+texture2D(poolImage,uvPool-spread));
         float grazing=pow(1.-clamp(dot(waterNormal,normalize(cameraPosition-erlWaterWorld)),0.,1.),3.);
         vec3 image=reflected.rgb*(1.-.74*erlNight);
-        vec3 lake=outgoingLight*.37+vec3(.012,.036,.034)*(1.-.81*erlNight);
-        outgoingLight=mix(outgoingLight,vec3(.047,.094,.093)*(1.-.87*erlNight),.28);
+        vec3 lake=outgoingLight*.37+vec3(.013,.054,.058)*(1.-.81*erlNight);
+        outgoingLight=mix(outgoingLight,vec3(.033,.137,.148)*(1.-.87*erlNight),.39);
         outgoingLight=mix(outgoingLight,lake*(1.-.44*grazing)+image*(.29+.48*grazing),
           reflected.a*edgeFade*poolEnabled);
         vec3 raySun=normalize(mix(vec3(-.85,.32,.54),vec3(-.46,.54,-.71),erlNight));
         float glitter=pow(max(0.,dot(raySun,reflection)),645.)*(1.-rainLoad*.88);
         outgoingLight+=mix(vec3(2.4,1.33,.58),vec3(.31,.48,.83),erlNight)*glitter*stoneBank;
-        outgoingLight+=vec3(.013,.017,.014)*caustic*(1.-grazing)*(.42+.52*bed)*(1.-.82*erlNight);
-        outgoingLight*=.73+.27*stoneBank;
+        outgoingLight+=vec3(.023,.031,.028)*caustic*(1.-grazing)*(.42+.52*bed)*(1.-.82*erlNight);
+        // Aerated water around the two main side jets. Reuse the moving
+        // caustic field for foam breakup even on the fast renderer.
+        float splash=length(vec2(abs(p.x)-9.44,p.y+46.6));
+        float lace=(1.-smoothstep(.17,.95,splash+shoal*.25))*(.13+.48*smoothstep(.39,.8,rill));
+        outgoingLight+=vec3(.68,.81,.83)*(lace+froth*.23)*(1.-.88*erlNight);
+        outgoingLight*=(.66+.34*stoneBank)*(1.-.32*line);
         outgoingLight+=vec3(1.0,.48,.21)*sparkle*erlLamp*.68;
         #include <opaque_fragment>`);
   };
-  surface.customProgramCacheKey=()=> 'erl-fountain-water-v3';
+  surface.customProgramCacheKey=()=> 'erl-fountain-water-v4';
   const water=new T.Mesh(geo,surface);water.position.set(0,Y,CY);
   water.name='Becken · Wellen und Reflexion';water.receiveShadow=true;group.add(water);
 

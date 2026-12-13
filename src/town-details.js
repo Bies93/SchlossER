@@ -1,10 +1,13 @@
+import {moonlight,rain} from './climate.js';
 // Window reflections and gold-leaf lettering for the square and approach lanes.
 export function townGlass(material){
   material.onBeforeCompile=shader=>{
+    shader.uniforms.streetNight=moonlight;shader.uniforms.streetRain=rain;
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 streetP;')
       .replace('#include <begin_vertex>','#include <begin_vertex>\nstreetP=(modelMatrix*vec4(position,1.)).xyz;');
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
       varying vec3 streetP;
+      uniform float streetNight,streetRain;
       float streetHash(vec2 q){
         vec3 h=fract(q.xyx*vec3(.1031,.11369,.13787));
         h+=dot(h,h.yzx+19.19);
@@ -22,11 +25,25 @@ export function townGlass(material){
       float haze=.7+.22*folds+.17*pane;
       float lamps=1.-smoothstep(.0,.45,abs(fract(u*.38)-.5));
       vec3 glass=mix(vec3(.032,.036,.042)+lamps*.023,vec3(.176,.244,.33),sky);
-      diffuseColor.rgb=diffuseColor.rgb*haze*.42+glass*(.43+.28*pane);
+      float oblique=1.-abs(dot(paneN,toward));
+      float sheen=oblique*oblique+.12*streetRain;
+      float drape=smoothstep(.22,.47,diffuseColor.g)*folds;
+      float reveal=.55+.45*smoothstep(.05,.70,fract((streetP.y-.42)*.367));
+      diffuseColor.rgb=(diffuseColor.rgb*haze*.29+glass*(.34+.42*pane)+vec3(.11,.088,.054)*drape)*reveal;
+      float reflection=.16+.18*pane+.72*sheen;
+      float shade=1.-.86*streetNight;
       `).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-      totalEmissiveRadiance*=haze*(.41+.34*pane+.21*smoothstep(0.,2.8,streetP.y));`);
+      totalEmissiveRadiance*=haze*(.55+.47*pane+.22*smoothstep(0.,2.8,streetP.y))*reveal;
+      totalEmissiveRadiance+=glass*reflection*shade;
+      #ifdef OPAQUE
+        totalEmissiveRadiance+=vec3(.014,.007,.002)*drape;
+      #else
+        float shopLamp=smoothstep(1.36,2.64,streetP.y)*(.24+.76*streetNight);
+        totalEmissiveRadiance+=vec3(.80,.41,.13)*shopLamp*(.49+.36*folds);
+      #endif
+      `);
   };
-  material.customProgramCacheKey=()=> 'markt-fenster-1';
+  material.customProgramCacheKey=()=> 'markt-fenster-2';
 }
 
 // A single atlas keeps unique shop fascias and enamel street numbers in one draw.
