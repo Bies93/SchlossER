@@ -63,7 +63,7 @@ export function plantBatches(T,scene){
     }
     return true;
   }
-  function finish(){
+  function finish(castShadow=false){
     for(const g of groups){
       const {list,last,mesh}=g;
       if(!list.length)continue;
@@ -80,11 +80,11 @@ export function plantBatches(T,scene){
         }
         g.last=list;g.list=last;
       }
-      mesh.visible=true;
+      mesh.castShadow=castShadow;mesh.visible=true;
     }
   }
   function restore(){
-    for(const g of groups){g.mesh.visible=false;g.list.length=0;}
+    for(const g of groups){g.mesh.visible=g.mesh.castShadow=false;g.list.length=0;}
   }
   return {collect,finish,restore};
 }

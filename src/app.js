@@ -3,6 +3,7 @@ import {setWeather,outdoors,rain} from './climate.js';
 import {guardLocalLights} from './local-light-budget.js';
 import {worldFinish} from './world-finish.js';
 import {roomPreload} from './room-preload.js';
+import {prepareOutdoors} from './outdoor-preload.js';
 import {frameBudget} from './frame-budget.js';
 import {walkSurface} from './walk-surface.js';
 import {surfaceVisibility} from './surface-visibility.js';
@@ -106,7 +107,7 @@ async function start(){
  guardLocalLights(T);
  const r=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
  const finishPass=worldFinish(T,r),lens=$('lens-mode'),climate=$('climate'),frameMode=$('frame-mode');
- const preload=roomPreload(r,()=>finishPass.target);
+ const preload=roomPreload(r,()=>finishPass.target,()=>active());
  try{
    const stored=localStorage.getItem('schlosser.weather');
    if(setWeather(stored))climate.value=stored;
@@ -684,6 +685,7 @@ async function start(){
    budget.start();
    const p=player.body.position,{mask:possible,layer}=activeLayers();
    let mask=possible;updateView();
+   if(booted&&active())preload.observeCamera(c);
    if(layer===0){
      if(!sees(wcShaft))mask&=~(1<<WC_LAYER);
      if(!sees(benchShaft))mask&=~(1<<CHAPTER_LAYER);
@@ -699,6 +701,7 @@ async function start(){
    viewmodel.bodyLayer(layer);
    if(mask&1){
      lighting.update(p);garden.update(p,performance.now(),quality);
+     if(r.shadowMap.needsUpdate)visibility.drawSun(r,s,c,lighting.sun);
    }
    visibility.begin(c,frustum,mask,layer,r.shadowMap.needsUpdate);
    // Mirror builds a separate view from the whole world. Never let the main
@@ -823,7 +826,7 @@ async function start(){
    event.preventDefault();pause(true);leaveFullscreen();
  },true);
  function warmGhouls(){
-   ghoulsWarming??=Promise.resolve().then(()=>round.prepare(r,c))
+   ghoulsWarming??=Promise.resolve().then(()=>round.prepare(r,c,finishPass.target))
      .catch(error=>console.warn('Ghoul-Vorbereitung fehlgeschlagen; die Szene wird bei Bedarf geladen.',error))
      .finally(()=>{ghoulsReady=true;if(ghoulsEnabled&&firstRound)paintGhoulHud({phase:'idle'});});
  }
@@ -954,6 +957,18 @@ async function start(){
  fountain.syncView?.(c);
  const hideFirstShot=viewmodel.showPrewarmShots(),hideCounterfire=counterfire.warmup(niklas);
  try{draw();}finally{hideFirstShot();hideCounterfire();}
+ const outdoorStart=performance.now();
+ try{
+   await prepareOutdoors(T,r,s,c,{
+     spawn:player.body.position,garden,fountain,visibility,quality,sun:lighting.sun,target:finishPass.target,
+     yieldFrame:paintLoadingStep,cancelled:()=>lost||interrupted,
+     progress:label=>showLoadingStep(3,label+' wird vorbereitet …')
+   });
+ }catch(error){
+   if(!lost)console.warn('Außenansichten werden beim Betreten vorbereitet.',error);
+ }
+ if(lost||interrupted)return;
+ performance.measure('schlosser: outdoor warmup',{start:outdoorStart,end:performance.now()});
  // Don't schedule another heavy draw underneath the archive's closing stamp.
  dirty=false;
  showLoadingStep(4,'Spielbereit');

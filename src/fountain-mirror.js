@@ -85,7 +85,7 @@ export function fountainMirror(T,scene,level,center,cores=[]){
     frustum.setFromProjectionMatrix(crop.multiply(clip));
   }
   const oldColor=new T.Color();
-  function reflect(renderer,camera,quality){
+  function reflect(renderer,camera,quality,prepare=false){
     camera.updateWorldMatrix(true,false);camera.getWorldPosition(cameraPos);
     const d=Math.hypot(cameraPos.x,cameraPos.z-center),now=performance.now();
     if(quality==='fast'||d>44||cameraPos.y<=level||
@@ -124,6 +124,9 @@ export function fountainMirror(T,scene,level,center,cores=[]){
         o.visible=false;hidden.push(o);
       }
       renderer.setRenderTarget(target);renderer.setClearColor(0,0);
+      // The opposite bank can introduce a material variant outside this
+      // reflection's scissor. Compile it under the mirror's own lights.
+      if(prepare)renderer.compile(view,eye);
       if(!renderer.autoClear)renderer.clear();
       renderer.render(view,eye);
     }finally{

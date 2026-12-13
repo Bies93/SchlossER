@@ -7,7 +7,7 @@ import {installHumans} from '../src/human-character.js';
 import {collisionWorld} from '../src/collision.js';
 import {addFixedColliders,BOUNDS,PLAYER,SPAWN,insidePerimeter} from '../src/world-layout.js';
 import {sceneQuery} from '../src/scene-query.js';
-import {ghoulRound} from '../src/ghoul-round.js';
+import {ghoulRound,ghoulSwing} from '../src/ghoul-round.js';
 import {SUPPLY_CRATES,SURVIVAL_KIT,GHOUL_LIMIT,survivalWave,survivalEnemy} from '../src/ghoul-survival.js';
 import {EQUIPMENT} from '../src/ego-assets.js';
 import {weaponAction} from '../src/weapon-action.js';
@@ -38,7 +38,18 @@ assert.ok(!game.inside(p)&&!game.begin(p));
 game.tick(0,p);game.tick(6000,p);
 assert.equal(game.status().state,'idle','Am gemeinsamen Startpunkt läuft kein Countdown');
 p.set(0,0,-25.7);
-assert.ok(enemies().some(o=>o.getObjectByName('Tracht · Filzhut'))&&enemies().some(o=>o.getObjectByName('Kommune · bestickter Aufnäher')));
+const cast=enemies();
+for(const part of ['Dornenkrone','Unterkiefer','Wurzelmantel','Hornkrallen']){
+  const meshes=cast.map(o=>o.getObjectByName('Nachtgarten · '+part));
+  assert(meshes.every(m=>m?.isMesh&&m.geometry.index.count>0));
+  assert.equal(meshes[0].geometry,meshes[4].geometry);
+  assert.notEqual(meshes[0].parent,meshes[4].parent);
+  if(part==='Hornkrallen')assert.notEqual(meshes[0].skeleton,meshes[4].skeleton);
+}
+for(const t of [.28,.39,.49]){
+  assert(ghoulSwing(0,t)===0);assert(ghoulSwing(t*.5,t)<0);
+  assert.equal(ghoulSwing(t,t),1);assert.equal(ghoulSwing(t+.26,t),0);
+}
 assert.ok(game.begin(p));
 const query=sceneQuery(T,scene,null);query.build();
 const camera=new T.PerspectiveCamera(),ray=new T.Ray(),center=new T.Vector3(),a=new T.Vector3();

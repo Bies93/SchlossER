@@ -116,15 +116,71 @@ export function surfaceVisibility(T,doors,player,cover){
     }
     for(let i=0;i<children.length;i++)visit(children[i],zone,actor);
   }
+  // Three r180 draws the shared shadow map once before the individual
+  // views of an ArrayCamera. No colour views here. The real camera can
+  // subsequently use all the usual occlusion, range and foliage filters.
+  const depthEye=new T.ArrayCamera([]);
+  depthEye.matrixAutoUpdate=false;
   const lastView=new T.Matrix4(),lastProjection=new T.Matrix4();
   let currentCamera,batches,revision=0,lastCover;
-  return {
-    begin,
-    update(scene,camera){
-      if(!batches){
-        scene.traverse(ranges.prepare);
-        batches=plantBatches(T,scene);
+  function prepare(scene){
+    if(batches)return;
+    scene.traverse(ranges.prepare);
+    batches=plantBatches(T,scene);
+  }
+  function restore(){
+    ranges.restore();batches?.restore();
+    for(let i=0;i<hidden.length;i++)hidden[i].visible=true;
+    hidden.length=0;
+  }
+  function drawSun(renderer,scene,camera,sun){
+    if(!renderer.shadowMap.needsUpdate)return;
+    prepare(scene);
+    sun.updateWorldMatrix(true,false);sun.target.updateWorldMatrix(true,false);
+    sun.shadow.updateMatrices(sun);
+    const light=sun.shadow.getFrustum(),outside=box=>!light.intersectsBox(box);
+    // The light sees casters behind the player and behind the palace.
+    // Only clip static triangles to the light's own orthographic volume.
+    // Keep parent meshes alive for their children (e.g. window reveals).
+    function caster(o){
+      if(!o.visible)return;
+      const active=depthEye.layers.test(o.layers);
+      if(!active&&!o.children.length&&!o.isBone)return;
+      if(o.isSkinnedMesh)o.updateMatrixWorld();
+      else o.updateWorldMatrix(false,false);
+      if(o.isLOD&&o.autoUpdate&&active)o.update(camera);
+      if(active&&o.isMesh){
+        if(!o.castShadow||o.frustumCulled&&!light.intersectsObject(o)){
+          if(!o.children.length){hide(o);return;}
+        }else if(!o.customDepthMaterial&&!o.material.displacementMap){
+          const tile=o.userData.plantTile&&o.userData.fixedInstances&&!o.userData.fadeEnd&&!o.userData.farPlant;
+          if(!ranges.retain(o,outside)||tile&&batches.collect(o,outside,eye)){
+            hide(o);return;
+          }
+        }
       }
+      for(const child of o.children)caster(child);
+    }
+    const clear=renderer.autoClear;
+    try{
+      depthEye.matrix.copy(camera.matrixWorld);depthEye.matrixWorldNeedsUpdate=true;
+      depthEye.zoom=camera.zoom;
+      caster(scene);batches.finish(true);
+      renderer.autoClear=false;
+      renderer.render(scene,depthEye);
+      // r180 tags shadow uploads with the NEXT colour pass's frame ID.
+      // Give the camera a fresh upload ID so it uses its own instance
+      // matrices for the trees and carved figures, even without a mirror.
+      renderer.info.render.frame++;
+    }finally{
+      renderer.autoClear=clear;
+      restore();
+    }
+  }
+  return {
+    begin,drawSun,restore,
+    update(scene,camera){
+      prepare(scene);
       checkStones=!!cover&&enabled&&!shadow&&!blocked(pool);
       if(checkStones)cover.update(eye);
       // Wind, water and NPCs still animate when the observer stands still.
@@ -135,11 +191,6 @@ export function surfaceVisibility(T,doors,player,cover){
       }
       currentCamera=camera;visit(scene,null,false);batches.finish();
     },
-    poolVisible(){return !enabled||!blocked(pool,null);},
-    restore(){
-      ranges.restore();batches?.restore();
-      for(let i=0;i<hidden.length;i++)hidden[i].visible=true;
-      hidden.length=0;
-    }
+    poolVisible(){return !enabled||!blocked(pool,null);}
   };
 }

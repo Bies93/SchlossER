@@ -7,6 +7,7 @@ import {npcWeapon} from './npc-loadouts.js';
 // GLB templates are loaded once; each actor has an independent skeleton and
 // morph state. Rigs, outfits, profiles and game logic are separate layers.
 const libraries=new WeakMap();
+const ghoulStride=kind=>kind==='runner'?1.59:kind==='brute'?1.18:1.10;
 export function installHumans(T,asset){
   const models=new Map(asset.children.map(o=>[o.userData.name??o.name,o]));
   for(const [id,info] of Object.entries(NPCS))if(info.template&&models.has(info.template))models.set(id,models.get(info.template));
@@ -434,6 +435,7 @@ export function createHuman(T,id='base'){
   for(const s of ['l','r']){
     LIMB[s].leg=['thigh_','calf_','foot_'].map(n=>n+s);
     LIMB[s].arm=['upperarm_','lowerarm_','hand_'].map(n=>n+s);
+    LIMB[s].arm.isArm=true;
     for(const chain of [LIMB[s].leg,LIMB[s].arm])chain.lengths=[rest.get(chain[1]).p.length(),rest.get(chain[2]).p.length()];
   }
   const rot=(n,x=0,y=0,z=0)=>{const b=bones.get(n);if(b)b.quaternion.copy(rest.get(n).q).multiply(q.setFromEuler(e.set(x,y,z)));};
@@ -455,6 +457,12 @@ export function createHuman(T,id='base'){
     if(raw<.00001)return;
     dir.multiplyScalar(1/raw);
     const l=clamp(raw,Math.abs(l0-l1)+.009,l0+l1-.006);
+    // Gravity draws a relaxed elbow down under the wrist. Keep the
+    // authored pole at full weight for overhead work and wide gestures.
+    if(names.isArm){
+      const hang=clamp((start.y-goal.y+.026)/.32)*clamp((.36-Math.abs(start.x-goal.x))/.21);
+      px*=1-.56*hang;py-=.25*hang;pz-=.12*hang;
+    }
     J.set(px,py,pz);J.addScaledVector(dir,-J.dot(dir)).normalize();
     const mid=(l0*l0-l1*l1+l*l)/(2*l),bend=Math.sqrt(Math.max(0,l0*l0-mid*mid));
     elbow.copy(start).addScaledVector(dir,mid).addScaledVector(J,bend).applyMatrix4(body.matrixWorld);
@@ -504,16 +512,89 @@ export function createHuman(T,id='base'){
     for(let k=1;k<=3;k++)rot('thumb_0'+k+'_'+s,0,0,0);
     curl(s,.36);
   }
+  // Locomotion is shoulder-driven. Solve the two rigid arcs separately:
+  // a fixed wrist target otherwise locks a short arm at full extension
+  // while forcing a taller actor's elbows out to either side.
+  const sides=['l','r'],fore=V(),radial=V(),binormal=V(),basis=new T.Matrix4(),wristQ=Q();
+  function handFrame(side){
+    const sign=side==='l'?1:-1,hand='hand_'+side,at=read(hand);
+    const along=read('middle_01_'+side).clone().sub(at).normalize();
+    const towardThumb=read('index_01_'+side).clone().sub(read('pinky_01_'+side));
+    towardThumb.addScaledVector(along,-along.dot(towardThumb)).normalize();
+    const palm=V().crossVectors(along,towardThumb).multiplyScalar(sign);
+    const fitting=Q().setFromRotationMatrix(basis.makeBasis(towardThumb,along,V().crossVectors(towardThumb,along)))
+      .invert().multiply(rest.get(hand).axis);
+    const digits=[];
+    for(const [i,name] of [...fingers,'thumb'].entries())for(let j=1;j<=3;j++){
+      const n=name+'_0'+j+'_'+side,b=bones.get(n);
+      if(!b)continue;
+      const bind=rest.get(n),local=bind.axis.clone().invert();
+      const axis=(i===4?palm.clone().multiplyScalar(-sign):towardThumb.clone().multiplyScalar(-sign)).applyQuaternion(local);
+      const fan=palm.clone().multiplyScalar(sign).applyQuaternion(local);
+      digits.push({b,home:bind.q,axis,fan,flex:i===4?[.34,.40,.48][j-1]:[1.13,1.31,.86][j-1]*(.92+.045*i),
+        spread:j===1?(i===4?-.24:(1.35-i)*.135):0});
+    }
+    return {hand:bones.get(hand),fitting,digits};
+  }
+  function swingArm(side,upper,lower,out,tuck,flex,roll,grasp,fan=0){
+    const limb=LIMB[side],chain=limb.arm,sign=side==='l'?1:-1;
+    const frame=limb.frame??=handFrame(side);
+    const [a,b]=chain.lengths;
+    bones.get(chain[0]).getWorldPosition(start).applyMatrix4(worldInverse);
+    elbow.set(sign*out,-cos(upper),sin(upper)).setLength(a).add(start);
+    fore.set(sign*tuck,-cos(lower),sin(lower)).normalize();
+    end.copy(elbow).addScaledVector(fore,b).applyMatrix4(body.matrixWorld);
+    aim(chain[0],chain[1],elbow.applyMatrix4(body.matrixWorld));aim(chain[1],chain[2],end);
+    // Keep the thumb on the leading edge, even when the forearm swings
+    // above horizontal. Derive the palm axes from the actual knuckles.
+    radial.set(0,sin(lower),cos(lower));
+    binormal.crossVectors(radial,fore).normalize();
+    fore.applyAxisAngle(binormal,flex);
+    radial.crossVectors(fore,binormal).normalize().applyAxisAngle(fore,sign*roll);
+    binormal.crossVectors(radial,fore);
+    wristQ.setFromRotationMatrix(basis.makeBasis(radial,fore,binormal)).multiply(frame.fitting);
+    frame.hand.parent.updateWorldMatrix(true,false);
+    frame.hand.quaternion.copy(matrixQ(frame.hand.parent,inv).invert()).multiply(bodyQ).multiply(wristQ).normalize();
+    for(const d of frame.digits){
+      d.b.quaternion.copy(d.home).multiply(q.setFromAxisAngle(d.axis,d.flex*grasp));
+      if(d.spread)d.b.quaternion.multiply(q.setFromAxisAngle(d.fan,d.spread*fan));
+    }
+  }
+  function carriage(s,phase,amount,run,lift=0,guard=0,jab=0,brace=0,pulse=0){
+    const wave=phase*tau+(.5-characterPhase)*.12,drive=-cos(wave-.12),follow=-cos(wave-.39);
+    const sprint=smoothUnit((run-.45)/.55);
+    const arm=-.13+amount*((.29+.32*run)*drive-.41*smoothUnit(run/.48));
+    const forearm=.13+amount*((.35+.21*run+.20*sprint)*follow+.88*run-.20*sprint);
+    const raise=smoothUnit(guard),sign=s==='l'?1:-1;
+    swingArm(s,mix(mix(arm,.48,lift),.325+.071*sign+.026*pulse+1.04*jab-.05*brace,raise),
+      mix(mix(forearm,1.96,lift),2.61+.055*sign-.79*jab+.08*brace,raise),
+      mix(.115+amount*(.039+.058*run),.17-.27*jab,raise)+.12*bulk,
+      mix(.045+.093*bulk-.235*run*amount*(.44+.56*drive)-.22*lift,-.34+.16*jab,raise),
+      mix(.045+.06*amount*sin(wave)-.13*lift,-.085,raise),
+      mix(.13+.20*run*amount-.49*lift,.49+.76*jab,raise),
+      mix(.21+.066*amount+.35*run*amount-.12*lift,.94,raise),(.18+.34*lift)*(1-raise));
+  }
+  // Opposite pelvis and ribcage rotation. The planted leg transfers
+  // weight to the other side before the lifted foot comes down.
+  function gaitTwist(phase,motion){
+    const turn=cos(phase*tau-.13)*motion;
+    pelvis.quaternion.multiply(q.setFromEuler(e.set(0,-.105*turn,.028*motion*sin(phase*tau))));
+    const spine=bones.get('spine_01');
+    spine.quaternion.multiply(q.setFromAxisAngle(A.set(0,1,0),.188*turn));
+  }
   function torso(x,y,z,bend,twist,tilt,t,lookX,lookY){
     pelvis.position.copy(rest.get('pelvis').p).add(A.set(x,y,z));
     rot('pelvis',bend*.25,twist*.30,tilt*.52);rot('spine_01',bend*.50,twist*.28,-tilt*.39);
     const breath=sin(t*breathRate+tau*characterPhase+.17*sin(.48*t));
+    const settle=sin(.91*t+tau*characterPhase),lift=.013*breath;
+    rot('clavicle_l',.011*settle,.017*settle,lift+.009*settle);
+    rot('clavicle_r',-.009*settle,-.013*settle,-lift+.007*settle);
     rot('spine_02',bend*.28-breath*.007,twist*.22,-tilt*.24);
     rot('spine_03',bend*.20-breath*.009,twist*.22+.005*breath,-tilt*.18);
-    rot('neck_01',-bend*.29,lookX*.44);rot('head',-bend*.45+lookY+breath*.011,lookX*.56,sin(t*.96+characterPhase*tau)*.021);
+    rot('neck_01',-bend*.29,lookX*.44+.014*settle);rot('head',-bend*.45+lookY+breath*.011,lookX*.56-.012*sin(.91*t+tau*characterPhase-.41),sin(t*.96+characterPhase*tau)*.021);
     body.updateWorldMatrix(true,false);worldInverse.copy(body.matrixWorld).invert();matrixQ(body,bodyQ);
   }
-  const groundedY=y=>y+.003-(proto.userData.soleY??0)*size;
+  const groundedY=y=>y+.003-(proto.userData.soleY??0)*size*(isGhoul?actor.scale.y:1);
   const anchorA={},anchorB={},ankleGoal=V();
   function walk(t,distance,route,floorY,look,stopBlend,talk=0,gesture=0,attention=0,nod=0){
     // Ground anchors are sampled on the actual route, including the curves.
@@ -521,7 +602,8 @@ export function createHuman(T,id='base'){
     const idle=stopBlend,weight=idle*sin(t*1.19+characterPhase*tau),breath=idle*sin(t*breathRate);
     const drop=.028+.013*cos(2*w)*motion-.003*breath;
     torso(sin(w)*.023*motion+.012*weight,-drop,0,.018+.023*motion+.013*breath+.028*attention,
-      sin(w)*.115*motion+.046*weight+look*.16*idle,-.038*sin(w)*motion+.014*weight,t,look,nod);
+      cos(w)*.044*motion+.046*weight+look*.16*idle,-.038*sin(w)*motion+.014*weight,t,look,nod);
+    gaitTwist(phase,motion);
     for(const [j,s] of ['l','r'].entries()){
       const sign=j===0?1:-1,ankle=read('foot_'+s),f=frac(phase+j*.5),
         a=(Math.floor(phase+j*.5)+.29-j*.5)*L,u=clamp((f-.59)/.41),
@@ -536,13 +618,7 @@ export function createHuman(T,id='base'){
       const footYaw=anchorA.yaw+yawDelta*blend-actor.rotation.y;
       foot('foot_'+s,-sin(tau*u)*.133*motion,Math.atan2(sin(footYaw),cos(footYaw))*motion);
       const liftArm=idle*(s==='r'?gesture*(.83+.14*sin(t*4.2)):attention*.25);
-      solve(LIMB[s].arm,sign*(.208+.018*motion+.056*liftArm),hipsY-.160+motion*.036*Math.abs(sin(w))+.36*liftArm,
-        .024-.127*sign*sin(w-.16)*motion+.35*liftArm+.016*weight,sign*.65,-.45,-.72);
-      if(id==='niklas'){
-        neutralHand(s);
-        rot('hand_'+s,.025+.31*liftArm,sign*(.055+.24*liftArm),sign*(.045+.19*liftArm));
-        curl(s,.34+.04*sin(w)*motion-.23*liftArm);
-      }else curl(s,.33+.044*motion*cos(w-.34)*sign+.032*breath);
+      carriage(s,f,motion,0,liftArm);
     }
     face(t,2.34,talk,.06*gesture,.05+.18*attention,look);
   }
@@ -552,7 +628,8 @@ export function createHuman(T,id='base'){
     const stride=1.68,stance=.445,phase=distance/stride+.22,w=phase*tau;
     const effort=clamp(speed/2.65),m=effort*effort*(3-2*effort);
     torso(.012*sin(w)*m,-.014+.025*cos(2*w-.34)*m,.024*m,.018+.202*m,
-      .102*sin(w)*m,.025*sin(w)*m,t,.025*sin(w),-.025*m);
+      .088*cos(w)*m,.025*sin(w)*m,t,-.081*cos(w)*m,-.069*m);
+    gaitTwist(phase,m);
     for(const [j,s] of ['l','r'].entries()){
       const side=j===0?1:-1,ankle=read('foot_'+s),cycle=phase+j*.5,f=frac(cycle);
       const contact=(Math.floor(cycle)-j*.5-.22+.211)*stride;
@@ -567,10 +644,7 @@ export function createHuman(T,id='base'){
       const yaw=anchorA.yaw+Math.atan2(sin(anchorB.yaw-anchorA.yaw),cos(anchorB.yaw-anchorA.yaw))*blend;
       const yawError=Math.atan2(sin(yaw-actor.rotation.y),cos(yaw-actor.rotation.y));
       foot('foot_'+s,.52*sin(swing*tau)*m,clamp(yawError,-.34,.34)*m);
-      const drive=-side*cos(w-.29);
-      solve(LIMB[s].arm,side*(.211-.022*m),hipsY-.145+m*(.282+.099*drive),.038+m*(.101+.243*drive),
-        side*.51,-.77,-.63);
-      neutralHand(s);curl(s,.36+.31*m);
+      carriage(s,f,m,1);
     }
     face(t,2.8,.04*m,0,0);
   }
@@ -1081,26 +1155,59 @@ export function createHuman(T,id='base'){
     }
     face(t,3.59,talk,.018,.072,glance,.91*(1-attention));
   }
-  function pose(t,phase,motion,attack,hit,fall,seed,speech=0,look=0,purse=0,archetype=''){
+  function pose(t,phase,motion,attack,hit,fall,seed,speech=0,look=0,purse=0,archetype='',lead=1,rise=0,threat=0){
     body.rotation.set(fall*1.41,0,fall*(isGhoul?.67:0));body.position.y=fall*.16;
-    const w=phase*tau,b=sin(t*2.2+seed),runner=archetype==='runner',brute=archetype==='brute',
-      lean=runner?.21+.15*motion:brute?.11:isGhoul?.15:hubert?.095:.016;
-    torso(sin(w)*.019*motion,-.028-.025*motion*(.5+.5*cos(w*2))-.019*attack,0,
-      lean+(brute?.29:.17)*attack-.18*hit+b*.012,sin(w)*(brute?.18:.13)*motion,.052*sin(w)*motion+(isGhoul?.038:0),t,
-      look+.035*sin(t*1.43+seed), .063*hit);
-    for(const [j,s] of ['l','r'].entries()){
-      const sign=j===0?1:-1,f=frac(phase+j*.5),stance=runner?.47:.59,u=clamp((f-stance)/(1-stance)),
-        stride=(f<stance?1-2*f/stance:-cos(u*Math.PI))*(runner?.334:isGhoul?.239:.178),
-        lift=sin(u*Math.PI)*(runner?.143:brute?.063:isGhoul?.089:.074)*motion;
-      const ankle=read('foot_'+s);
-      solve(LIMB[s].leg,ankle.x*.84,ankle.y+lift,ankle.z+stride*motion,.05*sign,-.06,1);
-      foot('foot_'+s,.22*sin(tau*u)*motion);
-      const x=sign*(.225+(brute?.138:.065)*attack)+sin(w)*.022*motion,
-        y=hipsY-.14+(brute?.64:.52)*attack+.026*b*sign-.065*hit*j+(runner?.115*motion:0),
-        z=.064-(runner?.245:.17)*sin(w)*motion*sign+.52*attack+.05*lean;
-      solve(LIMB[s].arm,x,y,z,sign*.59,-.46,-.68);curl(s,.42+.22*attack);
+    const w=phase*tau,b=sin(t*2.2+seed),runner=archetype==='runner',brute=archetype==='brute';
+    if(!isGhoul){
+      const rock=sin(t*1.31+seed),weight=sin(w)*motion;
+      torso(weight*.021+.012*rock,-.028-.011*motion*cos(2*w)+.003*b,0,
+        (hubert?.095:.022)+.052*motion+.009*b,.037*rock+.04*look,.016*rock-.026*weight,t,look,.014*b);
+      gaitTwist(phase,motion);
+      for(let j=0;j<2;j++){
+        const s=sides[j],sign=j===0?1:-1,f=frac(phase+j*.5),u=clamp((f-.59)/.41),a=read('foot_'+s);
+        solve(LIMB[s].leg,sign*Math.abs(read('thigh_'+s).x)*1.13,a.y+.081*sin(u*Math.PI)*motion,
+          a.z+.044*sign*(1-motion)+(.295-f+smoothUnit(u))*.61*Math.min(1,motion*1.9),.12*sign,0,1);
+        foot('foot_'+s,.18*sin(tau*u)*motion,.071*sign);
+        carriage(s,f,motion,0);
+      }
+      face(t,seed,speech,purse,0,look);return;
     }
-    face(t,seed,speech||attack*(brute?.63:.42),purse,0,look);
+    const reach=clamp(attack),coil=clamp(-attack),limp=sin(w+.36)*motion,step=cos(w-.1)*motion;
+    // The head stays on the target while the ribcage hitches. Individual
+    // pauses and short involuntary head movements use the actor's own time.
+    const twitch=sin(21*t+seed)*Math.pow(.5+.5*cos(3.21*t+seed*3),14);
+    const slump=(runner?.37:brute?.21:.255)+motion*(runner?.19:.096);
+    const bend=slump+.29*reach-.17*coil+.57*rise-.28*hit+.019*b+.043*limp+.072*threat;
+    const twist=(brute?.19:.132)*step+lead*(.35*coil-.52*reach)+.055*b;
+    const lean=(runner?.033:.062)*limp+.055*sin(seed)+.071*hit-.056*lead*reach;
+    const drop=(runner?.075:brute?.065:.048)+.026*motion*cos(2*w-2.53)+.047*coil+.24*rise;
+    torso((brute?.043:.029)*limp-.028*lead*reach,-drop,
+      .028*motion-.067*coil+.136*reach-.054*rise,bend,twist,lean,t,look-.52*twist,-.34*bend);
+    rot('head',-.99*bend-.095*reach+.046*twitch+.036*b-.073*threat,look*.57-.52*twist,
+      .066*sin(seed)+.04*limp+.074*twitch+.15*hit);
+    const stance=runner?.418:brute?.606:.572;
+    const span=ghoulStride(archetype);
+    for(let j=0;j<2;j++){
+      const side=sides[j],sign=j===0?1:-1,f=frac(phase+j*.5),u=clamp((f-stance)/(1-stance));
+      const stride=(.5*stance-f+smoothUnit(u))*span;
+      const lift=sin(u*Math.PI)**1.39*(runner?.197:brute?.08:.096)*(1.24-.48*u)*motion;
+      const ankle=read('foot_'+side),front=sign===lead;
+      solve(LIMB[side].leg,sign*((brute?.152:.119)-.034*motion+.024*rise),ankle.y+lift,
+        ankle.z+stride*(1-(1-motion)**3)+sign*.067*(1-motion)+.069*reach*(front?1:-.5),sign*.23,-.08,1);
+      foot('foot_'+side,(runner?.46:.23)*sin(tau*u)*motion,sign*(brute?.164:.085));
+      const hook=front?reach:reach*(brute?.84:.19),wind=front?coil:0;
+      const drag=sign*sin(seed*1.76);
+      const drive=-sign*step;
+      const upper=-.23+drag*.14+drive*(runner?.67:.41)-.18*motion-.37*wind+.11*rise;
+      const lower=.61+drag*.28+.084*b+drive*(runner?.81:.39)+(runner?.37:0)*motion+.51*wind;
+      const prowl=threat*(1-wind)*(.68+.24*drag+.08*b);
+      swingArm(side,mix(upper+.55*prowl,1.4,hook),mix(lower+.94*prowl,1.82,hook),
+        (brute?.39:.226)+.37*wind-.165*hook+.066*limp+.18*prowl,
+        -.07-.18*hook+.057*drag,.18-.39*hook+.066*b-.23*prowl,.36+.45*hook,
+        .38+.055*b+.23*wind-.18*hook-.11*prowl,.86+.18*hook+.18*prowl);
+    }
+    face(t,seed,0,0,0,look);
+    rig.snarl?.(.18+.082*b+.11*motion+.18*coil+.62*reach+.13*hit+.21*rise,archetype,t+seed);
   }
   // Each dance describes hips, a planted/raised foot and authored hand paths.
   // Shared loop phase comes from WebAudio, never from simulated kick lights.
@@ -1346,31 +1453,30 @@ export function createHuman(T,id='base'){
     }
     face(t,1.16,grab*(.53+.34*Math.abs(tremor))*(1-.52*fold),.06,0,0,.33*fold);
   }
-  function boxPose(t,distance,pace,guard,lead,reach){
-    const phase=distance/1.12,w=phase*tau,pulse=sin(t*6.3),turn=reach*lead*guard;
-    torso(.023*sin(w)*pace,-.028-.039*guard-.025*(.5+.5*cos(w*2))*pace,
-      .026*guard+.059*reach*guard,.018+.074*pace+.145*guard+.125*reach*guard,
-      .14*guard-.42*turn+.133*sin(w)*pace,.037*sin(w)*pace-.055*turn,t,0,-.06*guard);
-    for(const [j,s] of ['l','r'].entries()){
-      const sign=j===0?1:-1,f=frac(phase+j*.5),stance=.59,u=clamp((f-stance)/(1-stance)),
-        stride=(f<stance?1-2*f/stance:-cos(u*Math.PI))*.327,
-        lift=sin(u*Math.PI)**1.27*.102,a=read('foot_'+s);
-      // Ground phase sweeps back at walking speed; the foot only lifts
-      // during the measured forward swing.
-      solve(LIMB[s].leg,a.x*.91+sign*.034*guard,a.y+lift*pace,
-        a.z+sign*.091*guard+stride*pace,sign*.18,-.075,1);
-      foot('foot_'+s,sin(u*tau)*.19*pace,sign*(.045+.091*guard));
-      const jab=sign===lead?reach*guard:0;
-      const x=mix(sign*(.213+.019*pace),sign*(.176-.072*jab),guard);
-      const pump=sign*cos(w);
-      const y=mix(hipsY-.155+.029*pace*(1+pump),1.38+.014*pulse+sign*.035+.047*jab,guard);
-      const z=mix(.051+.205*pump*pace,.252+.342*jab,guard);
-      solve(LIMB[s].arm,x,y,z,sign*mix(.59,.86,guard),-.45,mix(-.69,-.31,guard));
-      rot('hand_'+s,.025-.34*jab+sign*.045*cos(w)*pace,sign*(.055+.48*guard),sign*(.045-.27*guard));
-      curl(s,.35+1.62*guard);
-      for(let k=1;k<=3;k++)rot('thumb_0'+k+'_'+s,.14*guard,sign*.17*guard,0);
+  function boxPose(t,distance,pace,guard,lead,reach,turning=0){
+    const stride=1.48*size,phase=distance/stride,w=phase*tau;
+    const run=smoothUnit((pace-.46)/.48),step=pace*(1-.82*guard);
+    const pulse=sin(t*5.2+characterPhase*tau),turn=reach*lead*guard;
+    const support=sin(w+.12)*step,bank=turning*step;
+    torso(.024*support-.024*turn+.025*bank,-.033-.041*guard-.017*step*cos(2*w-2.42),
+      .016*step+.021*guard+.062*reach*guard,.025+.124*step+.115*guard+.15*reach*guard,
+      .105*guard-.47*turn+.065*cos(w)*step+.14*bank,-.029*support-.066*turn-.10*bank,
+      t,-.03*guard+.23*turn+.46*turning,-.051*guard-.052*step);
+    gaitTwist(phase,step);
+    for(let j=0;j<2;j++){
+      const s=sides[j],sign=j===0?1:-1,f=frac(phase+j*.5);
+      const stance=mix(.59,.445,run),u=clamp((f-stance)/(1-stance));
+      const strideZ=(.5*stance-f+smoothUnit(u))*stride/size;
+      const a=read('foot_'+s),width=Math.abs(read('thigh_'+s).x);
+      const advance=1-(1-step)**3;
+      const height=sin(Math.PI*u)**1.43*(.072+.102*run)*(1.26-.52*u);
+      solve(LIMB[s].leg,sign*(width*(1.08-.28*advance)+.034*guard),a.y+height*step,
+        a.z+sign*.104*guard+strideZ*advance,sign*(.09+.18*guard),-.07,1);
+      foot('foot_'+s,sin(u*tau)*(.174+.27*run)*step,sign*(.042+.107*guard));
+      const jab=sign===lead?reach:0,brace=sign!==lead?Math.max(0,reach):0;
+      carriage(s,f,step,.42*run,0,guard,jab,brace,pulse);
     }
-    face(t,2.34,Math.max(0,reach)*.15,.24*guard,0,0,0);
+    face(t,2.34,Math.max(0,reach)*.15,.24*guard,0,.38*turning,0);
   }
   const controllable=()=>!npcInfo||npcInfo.alive&&!npcInfo.reacting&&!npcInfo.questBusy&&!npcInfo.hostile;
   const alive=()=>!npcInfo||npcInfo.alive;
@@ -1390,9 +1496,8 @@ export function createHuman(T,id='base'){
     }
     return Number.isFinite(nearest)?nearest*side:null;
   }
-  pose(0,0,0,0,0,0,.2);
   const rig={actor,festivalPalm:festHands?.[1].hand.socket,pose,dance,altarWork,deskWork,cellarWork,infoPose,archivePose,chartPose,wardSeat,visitorPose,factoryPose,tavernPose,festivalPose,greyPose,vialSocket:vialGrip?.socket,counterPose,counterMount,chairPose,tankPose,meditate,grip,walk,run,groundedY,npcInfo,reaction,reactionTick,isReacting,controllable,alive,chokePose,
-    boxPose,atStation:()=>alive()&&!npcInfo?.hostile,
+    boxPose,strideLength:kind=>ghoulStride(kind)*size*actor.scale.z,atStation:()=>alive()&&!npcInfo?.hostile,
     resetBoxPose(){pose(0,0,0,0,0,0,.2);neutralHand('l');neutralHand('r');},
     resetGhoulPose(){
       if(falling)falling.active=false;
@@ -1411,6 +1516,7 @@ export function createHuman(T,id='base'){
     },
     restPoint(name){return read(name).clone();},costumeDepth,costumeScalp,
     joint(name){return bones.get(name);},hitShapes,shadow(on){for(const m of meshes)m.castShadow=on;}};
+  pose(0,0,0,0,0,0,.2);
   if(npcInfo)npcInfo.rig=rig;
   return rig;
 }

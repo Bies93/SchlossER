@@ -12,6 +12,15 @@ const MINX=-70,MAXX=70,MINZ=-249,MAXZ=-18.7,CELL=2.35;
 const W=Math.floor((MAXX-MINX)/CELL)+1,H=Math.floor((MAXZ-MINZ)/CELL)+1;
 const here=(x,z)=>x>=MINX&&x<=MAXX&&z>=MINZ&&z<=MAXZ;
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x)),mix=(a,b,t)=>a+(b-a)*t,TAU=Math.PI*2;
+const ease=x=>{const f=clamp(x,0,1);return f*f*(3-2*f);};
+// The pose peaks on the same tick as the existing contact check. Leave
+// time to read the wind-up, then follow through and recover separately.
+export function ghoulSwing(age,windup){
+  const u=age/windup;
+  if(u<.55)return -ease(u/.55);
+  if(u<1)return 2*ease((u-.55)/.45)-1;
+  return 1-ease((age-windup-.025)/.235);
+}
 const angular=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 
 // Small cached route grid on the game collision surface. A clear local line
@@ -137,13 +146,13 @@ export function ghoulRound(T,scene,world,floorHeight,notify,voice=()=>{},{hurt=(
       if(i>=total){g.health=0;g.alive=false;g.mode='reserve';g.rig.actor.visible=g.shadow.visible=g.sparks.visible=false;continue;}
       const [x,z]=starts[i];
       g.stats=survivalEnemy(level,i);g.origin=[x,z];g.health=g.stats.health;g.alive=true;g.alert=true;g.mode='emerge';g.motion=g.v=g.flinch=0;
-      g.planAt=clock+i*.11;g.birth=clock+i*.15;g.vanished=false;g.direct=false;g.poseAt=0;
+      g.lead=i%2?1:-1;g.planAt=clock+i*.11;g.birth=clock+i*.15;g.vanished=false;g.direct=false;g.poseAt=0;
       g.nextVoice=clock+1.9+i*.54;
       g.tAttack=-1;g.lastAttack=clock-6;g.attackDone=false;g.cached=null;g.impact=null;g.path.length=0;
       const o=g.rig.actor;g.rig.resetGhoulPose();
       o.scale.setScalar(g.gait*g.stats.scale);o.position.set(x,g.rig.groundedY(floorHeight(x,z)),z);o.rotation.y=Math.atan2(p.x-x,p.z-z);
       o.visible=false;g.shadow.visible=false;g.sparks.visible=false;
-      g.rig.pose(clock,g.phase,0,0,0,0,g.seed);
+      g.rig.pose(clock,g.phase,0,0,0,0,g.seed,0,0,0,g.stats.kind,g.lead,1);
     }
     notify(`Welle ${level} · ${w.title}`,'start');voice('wave',p);report();
     return true;
@@ -225,9 +234,10 @@ export function ghoulRound(T,scene,world,floorHeight,notify,voice=()=>{},{hurt=(
       if(g.mode==='emerge'){
         if(!motionState||!tracking||clock<g.birth)continue;
         const t=clamp((clock-g.birth)/.54,0,1);
-        a.visible=true;g.shadow.visible=true;a.scale.setScalar(g.gait*g.stats.scale*(.91+t*.09));
+        a.visible=true;g.shadow.visible=true;
+        g.rig.pose(clock,g.phase,0,0,0,0,g.seed,0,0,0,g.stats.kind,g.lead,1-ease(t));
         if(t>=1)g.mode='roam';
-        g.shadow.position.copy(at);g.shadow.position.y+=.012;dirty=true;continue;
+        g.shadow.position.copy(at);g.shadow.position.y+=.012-g.rig.groundedY(0);dirty=true;continue;
       }
       if(g.mode==='down'){
         if(g.vanished)continue;
@@ -251,12 +261,12 @@ export function ghoulRound(T,scene,world,floorHeight,notify,voice=()=>{},{hurt=(
       let attack=0,go=chase?g.stats.speed*(.96+g.seed*.016):.57;
       const clearBite=chase&&distance<1.74&&Math.abs(p.y-at.y)<.62&&nav.clear(at.x,at.z,p.x,p.z);
       if(g.tAttack<0&&clearBite&&clock-g.lastAttack>g.stats.recover&&g.flinch<=0){
-        g.tAttack=clock;g.attackDone=false;
+        g.tAttack=clock;g.attackDone=false;g.lead=-g.lead;
         voice('attack',at,g.stats.kind);
       }
       if(g.tAttack>=0){
         const age=clock-g.tAttack;
-        attack=Math.sin(clamp(age/(g.stats.windup+.24),0,1)*Math.PI);
+        attack=ghoulSwing(age,g.stats.windup);
         go=0;
         if(age>=g.stats.windup&&!g.attackDone){
           g.attackDone=true;
@@ -299,23 +309,29 @@ export function ghoulRound(T,scene,world,floorHeight,notify,voice=()=>{},{hurt=(
       const heading=chase&&(g.tAttack>=0||distance<2.2)?Math.atan2(p.x-at.x,p.z-at.z):
         moved>.001?Math.atan2(at.x-previousX,at.z-previousZ):a.rotation.y;
       a.rotation.y+=angular(a.rotation.y,heading)*(1-Math.exp(-dt*8));
-      g.phase=(g.phase+moved/(g.stats.kind==='runner'?1.31:1.03))%1;
+      g.phase=(g.phase+moved/g.rig.strideLength(g.stats.kind))%1;
       g.motion+=(clamp(moved/Math.max(.001,dt)/1.48,0,1)-g.motion)*(1-Math.exp(-dt*11));
       if(a.visible&&clock>=g.poseAt){
-        g.rig.pose(clock,g.phase,g.motion,attack,g.flinch/.26,0,g.seed,0,0,0,g.stats.kind);
+        const look=clamp(angular(a.rotation.y,Math.atan2(p.x-at.x,p.z-at.z)),-.57,.57);
+        g.rig.pose(clock,g.phase,g.motion,attack,g.flinch/.26,0,g.seed,0,look,0,g.stats.kind,g.lead,0,ease((6.3-distance)/4.3));
         g.poseAt=clock+(distance>33?.092:distance>20?.048:0);
       }
-      g.shadow.position.copy(at);g.shadow.position.y+=.011;g.shadow.rotation.y=a.rotation.y;
+      g.shadow.position.copy(at);g.shadow.position.y+=.011-g.rig.groundedY(0);g.shadow.rotation.y=a.rotation.y;
       if(a.visible){effect(g);dirty=true;}else g.sparks.visible=false;
     }
     report();return dirty;
   }
-  function prepare(renderer,camera){
+  function prepare(renderer,camera,target=null){
     allocate(GHOUL_COUNT);
     // No visibility or viewport changes: the normal garden render may run
     // while this optional cast's shaders finish compiling.
     const warmCamera=camera.clone();warmCamera.layers.set(0);
-    return renderer.compileAsync(root,warmCamera,scene);
+    if(!target)return renderer.compileAsync(root,warmCamera,scene);
+    const previous=renderer.getRenderTarget();
+    try{
+      renderer.setRenderTarget(target);
+      return renderer.compileAsync(root,warmCamera,scene);
+    }finally{renderer.setRenderTarget(previous);}
   }
   function restart(){
     for(const g of pool){g.health=0;g.alive=false;g.mode='reserve';g.rig.actor.visible=g.shadow.visible=g.sparks.visible=false;}

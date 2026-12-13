@@ -48,7 +48,7 @@ export function npcBoxing(T,{context,query,worldAt,floorAt,ready,damage,sound}){
     const p=actor.position;
     active.set(n,{home:resume?.position??p.clone(),yaw:resume?.yaw??actor.rotation.y,shadow:resume?.shadow??n.shadow?.position.clone(),
       shadowYaw:n.shadow?.rotation.y,layer,clock:boxingClock(),t:0,distance:0,lost:0,
-      floor:floorAt(p.x,p.z,p.y),blocked:0,focus:0,pace:0,speed:0,returning:false});
+      floor:floorAt(p.x,p.z,p.y),blocked:0,focus:0,pace:0,speed:0,turning:0,returning:false});
     n.hostile=true;
     return true;
   }
@@ -98,12 +98,13 @@ export function npcBoxing(T,{context,query,worldAt,floorAt,ready,damage,sound}){
       s.t+=dt;
       const dst=s.returning?s.home:body,yaw=Math.atan2(dst.x-p.x,dst.z-p.z);
       const turn=angle(yaw-n.actor.rotation.y);
+      s.turning+=(clamp(turn,-1,1)-s.turning)*(1-Math.exp(-dt*12));
       n.actor.rotation.y+=turn*(1-Math.exp(-dt*(s.pace>.50?7.4:10.2)));
       const hitRange=REACH+(body.eyeHeight<1.15?.03:0);
       const canHit=!s.returning&&ready()&&Math.abs(turn)<.59&&clear(n,s,body,hitRange);
       let travel=0;
       const mayMove=s.t>.24&&clock.mode==='guard'&&!canHit&&(s.returning||distance>.82);
-      const wanted=mayMove?(s.returning?1.33:2.37)*(.73+.27*Math.max(0,Math.cos(turn))):0;
+      const wanted=mayMove?(s.returning?1.33:2.37)*clamp(.24+.76*Math.cos(turn),0,1):0;
       s.speed+=(wanted-s.speed)*(1-Math.exp(-dt*(wanted>s.speed?6.5:11)));
       if(s.t>.24&&clock.mode==='guard'){
         if(canHit){clock.start();sound('swing',p);}
@@ -123,7 +124,7 @@ export function npcBoxing(T,{context,query,worldAt,floorAt,ready,damage,sound}){
       const close=clamp((1.53-distance)/.46,0,1);
       const guard=s.returning?0:clock.mode!=='guard'?1:close*(1-.67*s.pace);
       s.focus+=(guard-s.focus)*(1-Math.exp(-dt*(guard>s.focus?12:8)));
-      n.rig.boxPose(s.t,s.distance,s.pace,s.focus,clock.side,clock.extension());
+      n.rig.boxPose(s.t,s.distance,s.pace,s.focus,clock.side,clock.extension(),s.turning);
       if(n.shadow){
         n.shadow.position.set(p.x,s.floor+.01,p.z);n.shadow.rotation.y=n.actor.rotation.y;
       }

@@ -1,149 +1,189 @@
 import {createHuman} from './human-character.js';
-import {sharedSet,randomSource} from './surface-detail.js';
+import {moonlight,rain} from './climate.js';
+import {randomSource} from './surface-detail.js';
+import {ghoulSculpt,shroudAndTalons} from './ghoul-sculpt.js';
 
+// Old names are kept as stable scene identifiers for the survival mode.
 const outfits=[
-  {id:'ghoulA',kind:'tracht',dye:[.24,.285,.23],name:'Trachtghoul · Waldhut und Lederhose'},
-  {id:'ghoulB',kind:'kommune',dye:[.255,.117,.24],name:'Kommunenghoul · Batik und Friedenszeichen'},
-  {id:'ghoulC',kind:'tracht',dye:[.247,.157,.068],name:'Trachtghoul · Federhut und Lederhose'},
-  {id:'ghoulB',kind:'kommune',dye:[.094,.228,.181],name:'Kommunenghoul · Grünzeug und Regenbogen'}
+  ['ghoulA','Trachtghoul · Der Dornenträger',0x3e392f],
+  ['ghoulB','Kommunenghoul · Die Hungernde',0x4c2420],
+  ['ghoulC','Trachtghoul · Der Geweihte',0x373831],
+  ['ghoulB','Kommunenghoul · Die Nachtweide',0x344348]
 ];
 
-function patchArt(T){
-  const c=document.createElement('canvas');c.width=256;c.height=128;const ctx=c.getContext('2d');
-  const rng=randomSource(681),colors=['#cf4d45','#d88842','#dcbf50','#57945c','#4b78aa','#805896'];
-  ctx.fillStyle='#244e38';ctx.fillRect(0,0,128,128);
-  for(let i=0;i<16;i++){
-    ctx.save();ctx.translate(64,55);ctx.rotate(i*Math.PI/8);ctx.fillStyle=i%2?'#e4b84b':'#eecb56';
-    ctx.beginPath();ctx.ellipse(0,-29,6,15,0,0,2*Math.PI);ctx.fill();ctx.restore();
+// A shared, tileable pore and crack field. Evaluated once on demand, sampled
+// in the undeformed pose, independent of seams in the imported UV islands.
+function weathering(T){
+  const n=256,rng=randomSource(10523),data=new Uint8Array(n*n*4);
+  const fields=[4,8,16,32,64,128].map(k=>{
+    const values=Float32Array.from({length:k*k},()=>rng());
+    return (u,v)=>{
+      const x=u*k,y=v*k,a=Math.floor(x),b=Math.floor(y);
+      const get=(i,j)=>values[(j%k)*k+i%k];
+      const blend=(s,t,f)=>s+(t-s)*f*f*(3-2*f);
+      return blend(blend(get(a,b),get(a+1,b),x-a),blend(get(a,b+1),get(a+1,b+1),x-a),y-b);
+    };
+  });
+  for(let i=0;i<n*n;i++){
+    const u=i%n/n,v=Math.floor(i/n)/n;
+    const [a,b,c,d,e,f]=fields.map(field=>field(u,v)),grit=rng();
+    const grain=.26*a+.19*b+.19*c+.15*d+.11*e+.06*f+.04*grit;
+    const fault=Math.abs(b*.49+c*.30+d*.12+e*.07+f*.02-.52);
+    data[4*i]=Math.round(255*grain);
+    data[4*i+1]=Math.round(255*Math.exp(-fault*55));
+    data[4*i+2]=Math.round(255*(f*.4+e*.19+.41*grit));
+    data[4*i+3]=255;
   }
-  ctx.fillStyle='#63432c';ctx.beginPath();ctx.arc(64,55,18,0,Math.PI*2);ctx.fill();
-  for(let i=0;i<32;i++){
-    ctx.fillStyle='#d3a758';ctx.fillRect(57+rng()*15,47+rng()*16,1.8,1.8);
-  }
-  ctx.strokeStyle='#c2b26c';ctx.lineWidth=2;ctx.strokeRect(4,4,120,120);
-  for(const [i,c] of colors.entries()){ctx.fillStyle=c;ctx.fillRect(128,128*i/6,128,128/6+.5);}
-  ctx.strokeStyle='#e3d8b8';ctx.lineWidth=6;ctx.beginPath();ctx.arc(192,64,33,0,Math.PI*2);ctx.stroke();
-  ctx.beginPath();ctx.moveTo(192,31);ctx.lineTo(192,97);ctx.moveTo(169,88);ctx.lineTo(192,63);ctx.lineTo(215,88);ctx.stroke();
-  for(let i=0;i<1300;i++){
-    ctx.fillStyle=i%3?'#3d362521':'#f1e0b418';ctx.fillRect(rng()*256,rng()*128,2+rng()*4,1+rng());
-  }
-  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;return map;
+  const map=new T.DataTexture(data,n,n);
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.generateMipmaps=true;map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;map.needsUpdate=true;
+  return map;
 }
 
-function clothing(T,source,o){
-  const m=source.clone(),tracht=o.kind==='tracht';
-  m.color.setHex(0xffffff);m.roughness=.91;m.map=null;m.name=tracht?'Speckiges Leder · Karohemd · Strümpfe':'Zerrissener Batikstoff und Denim';
-  const dye=new T.Vector3(...o.dye);
-  m.customProgramCacheKey=()=> 'garten-ghoul-kostuem-2:'+o.kind;
+function finish(T,noise,part,source,tone){
+  const shell=part==='shell',skin=part==='skin',cloth=part==='coat';
+  const m=source?source.clone():new T.MeshStandardMaterial({vertexColors:true});
+  m.name='Nachtgarten · '+part;m.roughness=shell?.57:skin?.69:.91;
+  if(!shell)m.color.setHex(0xffffff);
+  m.customProgramCacheKey=()=> 'nachtgarten-1-'+part;
+  const tint=new T.Color(tone);
   m.onBeforeCompile=sh=>{
-    sh.uniforms.ghoulDye={value:dye};
-    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 ghoulP;')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nghoulP=position;');
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 ghoulP;uniform vec3 ghoulDye;')
+    sh.uniforms.nightH=moonlight;sh.uniforms.wetH=rain;
+    sh.uniforms.ghoulWear={value:noise};sh.uniforms.ghoulTint={value:tint};
+    sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
+      varying vec3 hauntP;
+      ${shell?'attribute float ember;varying float hauntGlow;':''}`)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+      hauntP=position;
+      ${shell?'hauntGlow=ember;':''}`);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+      uniform sampler2D ghoulWear;uniform vec3 ghoulTint;uniform float nightH,wetH;varying vec3 hauntP;
+      ${shell?'varying float hauntGlow;':''}`)
       .replace('#include <color_fragment>',`#include <color_fragment>
-        vec3 p=ghoulP;float ax=abs(p.x),fw=max(length(dFdx(p)),length(dFdy(p)));
-        float detail=1.-smoothstep(.007,.032,fw);
-        float f0=sin(p.y*25.+sin(p.x*45.)*1.6+p.z*39.);
-        float f1=sin(p.y*61.+p.x*71.)*cos(p.z*54.+p.y*30.);
-        float fleck=(.5+.5*sin(p.z*658.+p.x*1511.+cos(p.y*770.)*.83))*detail;
-        float front=smoothstep(.04,.087,p.z),high=smoothstep(.92,.995,p.y);
-        float rag=.51+.021*sin(p.x*113.)+.016*sin(p.z*145.);
-        vec3 dye=ghoulDye;
-        ${tracht?`
-          float stitchLine=(ax-.112)/.003,flapLine=(p.y-(.70+.39*ax))/.006,cuffLine=(p.y-rag)/.015;
-          float stitch=exp(-stitchLine*stitchLine)*front;
-          float flap=front*exp(-flapLine*flapLine)*(1.-smoothstep(.080,.129,ax));
-          float cuff=exp(-cuffLine*cuffLine);
-          vec2 flower=vec2((ax-.112)*166.,(p.y-.657)*140.);
-          float sprig=(1.-smoothstep(.76,1.,length(flower)*(.84+.19*cos(atan(flower.y,flower.x)*5.))))*front;
-          float plaid=(smoothstep(.26,.64,cos(p.y*134.))+smoothstep(.20,.64,cos((p.x+p.z*.56)*133.)))*.5*detail;
-          vec3 leather=vec3(.118,.058,.031)*(.93+.19*f0+.15*f1)+vec3(.088,.063,.029)*(stitch*.69+flap+cuff*.29+sprig*.93);
-          vec3 wool=vec3(.142,.147,.102)*(.82+.21*f0+detail*.13*cos(ax*580.));
-          vec3 shirt=mix(dye*.61,dye*1.24,plaid)*(.90+.16*f0);
-          vec3 tint=mix(mix(wool,leather,smoothstep(rag-.018,rag+.008,p.y)),shirt,high);
+      vec3 hp=hauntP;
+      vec2 uvH=hp.xy+vec2(.51,-.27)*hp.z;
+      vec3 pat=texture2D(ghoulWear,uvH*${cloth?'2.1':'4.6'}).rgb;
+      vec3 dust=texture2D(ghoulWear,uvH.yx*10.4).rgb;
+      float pits=smoothstep(.55,.74,pat.r+(.5-dust.b)*.26);
+      float vein=smoothstep(.16,.71,pat.g+.087*dust.b);
+      float fine=(dust.b-.5)*.51+(pat.b-.5)*.29;
+      float reliefH=.37*pat.r+.19*fine-.32*vein-.26*pits;
+      ${shell?`
+        diffuseColor.rgb*=max(.12,.45+.92*pat.r+fine-.83*pits-.61*vein);
+      `:`
+        float lightH=dot(diffuseColor.rgb,vec3(.27,.58,.15));
+        ${skin?`
+          vec3 hide=vec3(.205,.173,.145)*(.62+.52*sqrt(lightH)+fine+.63*(pat.r-.44));
+          hide=mix(hide,vec3(.074,.042,.034),clamp(.65*pits+.56*vein,0.,1.));
+          float runs=texture2D(ghoulWear,uvH*vec2(4.1,1.35)).r;
+          hide*=mix(vec3(1.),vec3(.39,.21,.17),smoothstep(.50,.73,runs+pat.g*.15));
+          diffuseColor.rgb=hide*mix(vec3(.41,.37,.31),vec3(1.),smoothstep(.15,.68,dust.r));
         `:`
-          float radius=length((p.xy-vec2(.043,1.24))*vec2(1.05,.81));
-          float spiral=cos(68.*radius+1.6*sin(p.x*25.+p.y*29.)+p.z*13.);
-          float rings=smoothstep(-.30,.72,spiral)*.72+.04;
-          vec3 batik=mix(dye*.65,vec3(.33,.216,.104),rings)*(.91+.14*f0);
-          float tearLine=(p.y-(1.26-.6*(p.x+.16)+.037*sin(p.x*188.)))/.005;
-          float tear=exp(-tearLine*tearLine)*smoothstep(-.224,-.181,p.x)*(1.-smoothstep(-.080,-.053,p.x))*front;
-          batik=mix(batik,vec3(.047,.040,.034),tear*.76);
-          vec3 denim=vec3(.061,.108,.122)*(.89+.17*f0+.105*f1);
-          float kneePatch=smoothstep(.06,.069,p.x)*(1.-smoothstep(.148,.157,p.x))*smoothstep(.50,.515,p.y)*(1.-smoothstep(.596,.605,p.y))*front;
-          vec3 tint=mix(denim,batik,high);tint=mix(tint,vec3(.172,.118,.074),kneePatch*.88);
+          vec3 textile=ghoulTint*(.31+1.61*sqrt(lightH))*(.16+1.53*pat.r+fine);
+          float runoff=texture2D(ghoulWear,uvH*vec2(6.6,1.1)).r;
+          float stain=smoothstep(.51,.68,.4*pat.r+.34*runoff+.26*dust.r+.06*sin(hp.y*37.));
+          textile=mix(textile,vec3(.061,.014,.009),stain);
+          textile*=1.-.7*pits-.19*vein;
+          textile+=vec3(.098,.071,.044)*smoothstep(.61,.8,dust.r)*(.27+.6*pat.b);
+          diffuseColor.rgb=textile*(.58+.42*smoothstep(.036,.4,hp.y));
+          ${cloth?`
+            float wornH=smoothstep(.43,.69,dust.r+.15*pat.g-.062*pat.b);
+            diffuseColor.rgb*=.48+.85*wornH;
+            float hemH=hp.y+.022*runoff+.01*dust.r;
+            float splitH=abs(hp.x)-.12;
+            float kneeH=length(vec2(splitH*14.,(hemH-.556)*12.));
+            float abrasion=1.-smoothstep(.42,.91,kneeH+.38*pat.g-.29*pat.b);
+            diffuseColor.rgb+=vec3(.087,.054,.03)*abrasion*pat.r;
+            float seamH=abs(abs(hp.x)-.111+.022*sin(hp.y*13.));
+            float visibleH=smoothstep(.051,.114,hp.z)*smoothstep(.95,1.17,hp.y);
+            diffuseColor.rgb+=vec3(.115,.073,.028)*(1.-smoothstep(.001,.004,seamH))*visibleH*pat.r;
+            float ripH=hp.y+.28*hp.x+.009*pat.r+.006*dust.g;
+            float rents=smoothstep(.904,.99,cos(89.*ripH))*smoothstep(.53,.73,runoff)*visibleH;
+            diffuseColor.rgb*=1.-rents*.94;reliefH-=rents*.41;
+          `:''}
         `}
-        float grime=smoothstep(.57,.91,(.5+.24*f0+.24*f1));
-        tint*=1.-grime*.36-fleck*.10;
-        float stainLine=(p.y-1.10-abs(p.x)*1.58)/.062;
-        float oldStain=exp(-stainLine*stainLine)*front*(.5+.5*f1);
-        diffuseColor.rgb*=mix(tint,vec3(.075,.020,.013),oldStain*.40);
-      `);
+      `}`)
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        vec3 dxH=dFdx(-vViewPosition),dyH=dFdy(-vViewPosition),uH=cross(dyH,normal),vH=cross(normal,dxH);
+        float detH=dot(dxH,uH);
+        normal=normalize(normal*max(abs(detH),1e-10)-sign(detH)*.0011*(dFdx(reliefH)*uH+dFdy(reliefH)*vH));`);
+    sh.fragmentShader=sh.fragmentShader
+      .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+        roughnessFactor=clamp(roughnessFactor-.17*wetH+.14*fine,.29,.97);`)
+      .replace('#include <opaque_fragment>',`
+      float rimH=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+      outgoingLight+=nightH*sqrt(max(vec3(0.),diffuseColor.rgb))*vec3(.029,.049,.075)*(.28+rimH*rimH);
+      ${shell?'outgoingLight+=vColor.rgb*hauntGlow*1.53;':''}
+      #include <opaque_fragment>`);
   };
   return m;
 }
 
+// Resculpt the original bind mesh once per template. Preserve the neck,
+// scalp and cheek silhouette, carving space for the new movable mouth.
+function hollow(mesh,eye){
+  const g=mesh.geometry.clone(),p=g.attributes.position;
+  const ease=(a,b,x)=>{const f=Math.max(0,Math.min(1,(x-a)/(b-a)));return f*f*(3-2*f);};
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i)-eye.y,z=p.getZ(i)-eye.z;
+    if(Math.abs(x)>.092||y<-.158||z<-.079)continue;
+    const u=Math.abs(x);
+    const socket=Math.exp(-(((u-.032)/.029)**2+(y/.023)**2));
+    const gaunt=1-ease(.039,.069,u);
+    const hollow=ease(.024,.068,-y)*gaunt;
+    const face=ease(-.076,-.023,z);
+    const target=Math.min(z,.017+.017*ease(-.032,.053,y))-.026*socket;
+    p.setXYZ(i,x*(1-.18*hollow*face),y+eye.y,eye.z+z+(target-z)*face-.044*hollow*face);
+  }
+  g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();return g;
+}
+
 export function ghoulCostumes(T){
-  const templates=new Map(),swatch=sharedSet(T,'canvas',128);
-  const brass=new T.MeshStandardMaterial({color:0x9b8659,roughness:.65,metalness:.39}),
-    leather=new T.MeshStandardMaterial({color:0x66442b,roughness:.85,...swatch}),
-    felt=new T.MeshStandardMaterial({color:0x3b4e39,roughness:.97,...swatch}),
-    russet=new T.MeshStandardMaterial({color:0x544d35,roughness:.95,...swatch}),
-    cord=new T.MeshStandardMaterial({color:0x8c7850,roughness:.86}),
-    feather=new T.MeshStandardMaterial({color:0x8f8c70,side:T.DoubleSide,roughness:.89}),
-    print=new T.MeshStandardMaterial({map:patchArt(T),side:T.DoubleSide,roughness:.91});
-  const mirror=new T.Vector3(),v=(...p)=>new T.Vector3(...p);
-  const hat=new T.LatheGeometry([[0,-.013],[.122,-.013],[.136,-.005],[.139,.004],[.133,.008],[.100,.010],
-    [.091,.028],[.087,.076],[.076,.103],[.048,.118],[0,.121]].map(([r,y])=>new T.Vector2(r,y)),24);
-  const wreath=new T.TorusGeometry(.093,.0048,6,24);
-  const barb=new T.Shape();barb.moveTo(0,0);barb.quadraticCurveTo(-.025,.060,.038,.151);
-  barb.quadraticCurveTo(.058,.10,.018,.048);barb.quadraticCurveTo(.016,.023,0,0);
-  const plume=new T.ShapeGeometry(barb,9);
-  const buckle=new T.BoxGeometry(.043,.024,.009),stud=new T.SphereGeometry(.007,8,6);
-  function put(root,g,m,pos,name){const a=new T.Mesh(g,m);a.name=name;a.position.copy(pos);a.receiveShadow=true;root.add(a);return a;}
-  function costume(i){
-    const o=outfits[i%outfits.length],rig=createHuman(T,o.id),role=i%outfits.length;
-    rig.actor.name=o.name;
-    const body=rig.costumeMount('spine_03'),head=rig.costumeMount('head'),eye=rig.restPoint('eye_l');
+  const templates=new Map(),noise=weathering(T),bone=finish(T,noise,'shell',null,0xffffff);
+  return function costume(index){
+    const role=index%outfits.length,[id,name,tone]=outfits[role],rig=createHuman(T,id);
+    rig.actor.name=name;
+    const eye=rig.restPoint('eye_l');eye.x=0;
+    const neck=rig.restPoint('neck_01');
+    let skin,coat,boots;
+    rig.actor.traverse(o=>{
+      if(!o.isSkinnedMesh)return;
+      const label=o.material.name;
+      if(/^Skin/.test(label))skin=o;
+      else if(/^Cloth/.test(label))coat=o;
+      else if(/^Shoes/.test(label))boots=o;
+      else o.visible=false;
+    });
     let template=templates.get(role);
     if(!template){
-      const cloth=[];rig.actor.traverse(n=>{if(n.isMesh&&/^Cloth/.test(n.material.name))cloth.push(n.material);});
-      const mods=new Map(cloth.map(m=>[m,clothing(T,m,o)]));
-      const depth=(x,y)=>(rig.costumeDepth(x,y)??.125)+.009;
-      const strap=[];
-      for(const s of [-1,1]){
-        for(const [x,y] of [[.094,1.00],[.102,1.16],[.118,1.32],[.125,1.40]])strap.push(v(x*s,y,depth(x*s,y)));
-      }
-      const at=v(-.091,1.19,depth(-.091,1.19));
-      const stamp=new T.PlaneGeometry(.082,.083),uv=stamp.attributes.uv;
-      for(let j=0;j<uv.count;j++)uv.setX(j,uv.getX(j)*.5+(role===1?.5:0));
-      const tubes=o.kind==='tracht'?[strap.slice(0,4),strap.slice(4,8),[strap[1],v(0,1.152,at.z+.012),strap[5]]]
-        .map((points,i)=>new T.TubeGeometry(new T.CatmullRomCurve3(points),i===2?8:12,i===2?.014:.013,6,false)):[];
-      template={mods,strap,at,stamp,tubes};templates.set(role,template);
+      const rng=randomSource(711+role*432);
+      template={...ghoulSculpt(T,role,rng),claws:shroudAndTalons(T,rig,skin,rng,role),husk:hollow(skin,eye),
+        skin:finish(T,noise,'skin',skin.material,0xffffff),
+        coat:finish(T,noise,'coat',coat.material,tone),boots:finish(T,noise,'leather',boots.material,0x382a23)};
+      templates.set(role,template);
     }
-    rig.actor.traverse(n=>{
-      if(!n.isMesh)return;
-      if(/^CapCloth/.test(n.material.name))n.visible=false;
-      if(template.mods.has(n.material))n.material=template.mods.get(n.material);
-    });
-    if(o.kind==='tracht'){
-      const p=v(.004,eye.y+.071,eye.z-.055),cap=put(head,hat,role===0?felt:russet,p,'Tracht · Filzhut');
-      cap.scale.z=1.17;
-      const ring=put(head,wreath,cord,p.clone().add(v(0,.026,0)),'Tracht · Kordel');ring.rotation.x=Math.PI/2;ring.scale.y=1.17;
-      const f=put(head,plume,feather,p.clone().add(v(.081,.037,.006)),'Tracht · verwitterte Feder');f.rotation.set(.27,.40,-.39);
-      for(let i=0;i<2;i++){
-        put(body,template.tubes[i],leather,v(0,0,0),'Lederhose · Hosenträger');
-        mirror.copy(template.strap[i*4+1]);mirror.z+=.012;
-        put(body,buckle,brass,mirror,'Lederhose · Schnalle');
-      }
-      put(body,template.tubes[2],leather,v(0,0,0),'Lederhose · Bruststeg');
-      put(body,stud,brass,v(0,1.151,template.at.z+.025),'Lederhose · Messingknopf');
-    }else{
-      put(body,template.stamp,print,template.at,'Kommune · bestickter Aufnäher').rotation.z=role===1?-.22:.17;
-      const band=put(head,wreath,role===1?cord:leather,v(0,eye.y+.070,eye.z-.058),'Kommune · Stirnband');
-      band.rotation.set(Math.PI*.5-.07,0,.03);band.scale.y=1.04;
+    skin.geometry=template.husk;skin.material=template.skin;
+    coat.material=template.coat;boots.material=template.boots;
+    const claws=new T.SkinnedMesh(template.claws,bone);
+    claws.name='Nachtgarten · Hornkrallen';claws.bind(skin.skeleton,skin.bindMatrix);
+    claws.boundingSphere=skin.boundingSphere.clone();claws.receiveShadow=true;skin.parent.add(claws);
+    const skull=rig.costumeMount('head'),torso=rig.costumeMount('spine_03');
+    function mount(parent,geo,at,name){
+      const mesh=new T.Mesh(geo,bone);mesh.name=name;mesh.receiveShadow=true;
+      mesh.position.copy(at);parent.add(mesh);return mesh;
     }
+    mount(skull,template.skull,eye,'Nachtgarten · Dornenkrone');
+    const hinge=new T.Group();hinge.position.copy(eye);hinge.position.y-=.046;hinge.position.z-=.043;skull.add(hinge);
+    mount(hinge,template.jaw,new T.Vector3(0,.046,.043),'Nachtgarten · Unterkiefer');
+    const collar=mount(torso,template.mantle,neck,'Nachtgarten · Wurzelmantel');
+    rig.snarl=(amount,kind,t)=>{
+      const brute=kind==='brute',swift=kind==='runner';
+      hinge.rotation.x=-.135+Math.min(1,amount)*.51;
+      hinge.rotation.y=.027*Math.sin(5.5*t)*amount;
+      collar.scale.set(brute?1.32:swift?.87:1,brute?1.37:swift?.77:1,brute?1.18:1);
+      collar.rotation.x=(swift?-.29:-.08)+.033*Math.sin(t*2.41);
+    };
+    rig.snarl(.3,'walker',0);
     return rig;
-  }
-  return costume;
+  };
 }

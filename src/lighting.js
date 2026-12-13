@@ -206,5 +206,5 @@ export function makeLighting(T, renderer, scene, world, floorHeight){
     key.shadow.map?.dispose();key.shadow.map=null;
     key.shadow.mapSize.set(size,size);needsAnchor=true;
   }
-  return {applyLighting,setShadowSize,update,registerWindows(material){windows.push(material);material.emissiveIntensity=state.window;},get id(){return id}};
+  return {sun:key,applyLighting,setShadowSize,update,registerWindows(material){windows.push(material);material.emissiveIntensity=state.window;},get id(){return id}};
 }

@@ -162,5 +162,19 @@ const preload=roomPreload(renderer);
 assert(queueRoom(renderer,T,scene,camera,[room],1));preload.run();
 while(idle.length)await idle.shift()();
 assert.equal(prepared,31);assert.equal(target,null);
+
+// While playing, a timeout is not a license to compile an entire room.
+// A turn should yield to the new view even when the idle timeout expired.
+let live=true;
+const delayed=roomPreload(renderer,()=>null,()=>live);
+assert(queueRoom(renderer,T,scene,camera,[room],1));delayed.run();
+await idle.shift()({timeRemaining:()=>0});assert.equal(prepared,32);
+await idle.shift()({timeRemaining:()=>12});assert.equal(prepared,35);
+camera.rotation.y+=Math.PI;camera.updateMatrixWorld();delayed.observeCamera(camera);
+await idle.shift()({timeRemaining:()=>0});assert.equal(prepared,35);
+live=false;
+await new Promise(resolve=>setTimeout(resolve,200));
+while(idle.length)await idle.shift()();
+assert.equal(prepared,62);assert.equal(target,null);
 assert(room.parent===scene&&room.children.every(o=>o.parent===room));
 console.log('OK: visibility, batches, ground, triangle queries, frame pacing and room compilation');

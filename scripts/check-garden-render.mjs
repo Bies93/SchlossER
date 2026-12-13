@@ -148,7 +148,13 @@ for(let i=0;i<16;i++){
 assert(hidden>0);
 const fake={
   shadowMap:{needsUpdate:true},autoClear:true,getRenderTarget(){return null;},getClearAlpha(){return 1;},
-  getClearColor(){},setClearColor(){},setRenderTarget(t){this.target=t;},calls:0,
+  getClearColor(){},setClearColor(){},setRenderTarget(t){this.target=t;},calls:0,programs:0,
+  compile(s,c){
+    assert.equal(this.target.width,576);assert(c.position.y<.379);
+    assert(s.children.some(o=>o.isDirectionalLight));
+    assert(!this.shadowMap.needsUpdate);
+    this.programs++;
+  },
   render(s,c){
     this.calls++;assert(!this.shadowMap.needsUpdate);
     assert.equal(this.target.width,576);
@@ -160,6 +166,12 @@ const fake={
 camera.position.set(0,1.67,-23);camera.lookAt(0,1,-47);
 fountain.reflect(fake,camera,'normal');fountain.reflect(fake,camera,'normal');
 assert.equal(fake.calls,1);assert(fake.shadowMap.needsUpdate&&fake.target===null);
+assert.equal(fake.programs,0);
+fountain.invalidateMirror();fountain.reflect(fake,camera,'fast',true);
+assert.equal(fake.programs,0);assert.equal(fake.calls,1);
+fountain.reflect(fake,camera,'normal',true);
+assert.equal(fake.programs,1);assert.equal(fake.calls,2);
+assert(fake.shadowMap.needsUpdate&&fake.target===null);
 camera.lookAt(0,100,-23);
-fountain.invalidateMirror();fountain.reflect(fake,camera,'normal');assert.equal(fake.calls,1);
+fountain.invalidateMirror();fountain.reflect(fake,camera,'normal');assert.equal(fake.calls,2);
 console.log('OK: local lights, partial draws, flower beds, fountain visibility and reflection state');
