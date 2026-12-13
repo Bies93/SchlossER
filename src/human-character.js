@@ -368,7 +368,7 @@ function personalize(T,lib,id,base,eye){
   lib.materials.set(key,m);return m;
 }
 
-export function createHuman(T,id='base'){
+export function createHuman(T,id='base',{replica=false}={}){
   const lib=libraries.get(T);if(!lib)throw Error('Human GLB not loaded');
   const proto=lib.models.get(id);if(!proto)throw Error('Unknown human: '+id);
   const actor=new T.Group(),body=clone(proto),bones=new Map(),faces=[],meshes=[];
@@ -408,7 +408,7 @@ export function createHuman(T,id='base'){
     }
   });
   actor.updateMatrixWorld(true);
-  const npcInfo=NPCS[id]?{...NPCS[id],id,actor,head:bones.get('head'),chest:bones.get('spine_03'),
+  const npcInfo=!replica&&NPCS[id]?{...NPCS[id],id,actor,head:bones.get('head'),chest:bones.get('spine_03'),
     speak:null,hp:100,alive:true,reacting:false,rig:null}:null;
   if(npcInfo){actor.name=npcInfo.name;actor.userData.namedNpc=true;lib.present.push(npcInfo);}
   const rest=new Map(),bodyInv=body.matrixWorld.clone().invert(),bodyRestQ=body.getWorldQuaternion(Q()).invert();
@@ -1046,7 +1046,7 @@ export function createHuman(T,id='base'){
     face(t,8.21,Math.min(1,talk+chuckle*.13),.04+chuckle*.13,.075*show-.037*spark,look);
   }
   const weapon=npcWeapon(id),bowDefense=weapon==='bow';
-  const counterGrip=weapon?grip('r'):null,counterSupport=weapon?grip('l'):null;
+  const counterGrip=replica||weapon?grip('r'):null,counterSupport=replica||weapon?grip('l'):null;
   const counterMount=counterGrip?new T.Group():null,handToProp=Q();
   const counterPoint=V(),counterLeft=V(),counterWrist=V(),counterQ=Q(),supportQ=Q(),propQ=Q(),relaxedQ=Q();
   if(counterMount){
@@ -1057,7 +1057,7 @@ export function createHuman(T,id='base'){
     const propScale=bowDefense?.76:.67;
     counterMount.scale.setScalar(propScale);
     counterMount.position.set(.021,bowDefense?-.121:-.087,.024).multiplyScalar(-propScale).applyQuaternion(counterMount.quaternion);
-    counterMount.name=bowDefense?'NPC · gefasste Armbrust':'NPC · gefasste Kompaktpistole';counterMount.visible=false;
+    counterMount.name=replica?'Deathmatch · Ausrüstung':bowDefense?'NPC · gefasste Armbrust':'NPC · gefasste Kompaktpistole';counterMount.visible=false;
     counterGrip.socket.add(counterMount);
   }
   const easePose=(a,b,v)=>{const k=clamp((v-a)/(b-a));return k*k*(3-2*k);};
@@ -1498,7 +1498,80 @@ export function createHuman(T,id='base'){
     }
     return Number.isFinite(nearest)?nearest*side:null;
   }
-  const rig={actor,festivalPalm:festHands?.[1].hand.socket,pose,dance,altarWork,deskWork,cellarWork,infoPose,archivePose,chartPose,wardSeat,visitorPose,factoryPose,tavernPose,festivalPose,greyPose,vialSocket:vialGrip?.socket,counterPose,counterMount,chairPose,tankPose,meditate,grip,walk,run,groundedY,npcInfo,reaction,reactionTick,isReacting,controllable,alive,chokePose,
+  // A remote player uses the same skinned joints as a local character.
+  // Lower the hips while keeping both feet planted when crouching.
+  // Match props follow the dominant hand. The other wrist follows the
+  // animated contact on the same clone, even mid-switch or mid-reload.
+  const shoulder=V(),leftShoulder=V(),seat=V(),carry=V(),handTilt=Q();
+  function carryPose(t,phase,moving,run,pitch,ground,land,strafe,gear){
+    const {device,spec,aim,lower,reload,wall,kick}=gear;
+    const compact=spec.kind==='pistol',scale=compact?.72:.82;
+    const change=reload<0?0:easePose(0,.17,reload)*(1-easePose(.82,1,reload));
+    const rush=run*(1-aim)*(1-change),breath=sin(t*2.35)*.004;
+    const stride=moving*(1-.86*aim)*(ground?1:0),sway=sin(phase*tau)*stride;
+    const bob=cos(phase*tau*2)*stride,drop=lower*.9+.35*rush+.56*wall;
+    const elevation=pitch*(.80+.20*aim)-.13*(1-aim)-.13*change-drop+.145*kick;
+    const yaw=.038*sway+.31*rush-.13*change+.18*wall;
+    const roll=.04*sway-.072*strafe+.14*rush+.29*lower+spec.motion.roll*change;
+    propQ.setFromEuler(e.set(elevation,actor.rotation.y+Math.PI+yaw,roll));
+    counterQ.copy(propQ).multiply(handToProp);
+    bones.get('upperarm_l').getWorldPosition(leftShoulder);
+    bones.get('upperarm_r').getWorldPosition(counterPoint);
+    shoulder.copy(leftShoulder).lerp(counterPoint,.5).applyMatrix4(worldInverse);
+    const reach=(compact?.42+.071*aim:.272+.012*aim)-.042*kick-.035*change-.039*wall;
+    carry.set(-.113+.046*aim+.021*sway+.044*change,
+      -.094+.132*aim+breath+.011*bob-.042*land-.028*(1-ground)-.044*rush-.092*lower+.03*change,
+      0).add(shoulder);
+    carry.y+=sin(elevation)*reach;
+    carry.z+=cos(elevation)*reach+.05*lower;
+    counterPoint.copy(carry).applyMatrix4(body.matrixWorld);
+    seat.fromArray(spec.grip);seat.x+=.027;seat.y+=.014;
+    counterMount.scale.setScalar(scale);
+    counterMount.position.copy(seat).multiplyScalar(-scale).applyQuaternion(counterMount.quaternion);
+    counterLeft.fromArray(spec.fore).add(device.left);
+    counterLeft.x-=compact?.040:.037;
+    counterLeft.y+=compact?.006:-.004;
+    // The full-body skeleton has a shorter reach than the camera hands.
+    counterLeft.z+=Math.max(0,-spec.fore[2]-.30)*(1-change)*.79;
+    supportQ.setFromEuler(e.set(compact?.06:-.36-.18*change,compact?.42:.74,-.24));
+    if(device.handTurn)supportQ.multiply(handTilt.setFromEuler(device.handTurn));
+    // Bring both contacts into the shorter arm's reach before solving either
+    // elbow. This keeps small and tall avatars on the same animation path.
+    supportQ.premultiply(propQ).multiply(handToProp);
+    counterWrist.copy(counterLeft).sub(seat).multiplyScalar(scale*size).applyQuaternion(propQ).add(counterPoint);
+    counterSupport.wristAt(counterWrist,supportQ,counterWrist).sub(leftShoulder);
+    const [armLength,forearmLength]=LIMB.l.arm.lengths,distance=counterWrist.length();
+    const excess=distance-(armLength+forearmLength-.011)*size;
+    if(excess>0)counterPoint.addScaledVector(counterWrist,-Math.min(.135,excess)/distance);
+    counterGrip.wristAt(counterPoint,counterQ,counterWrist).applyMatrix4(worldInverse);
+    solve(LIMB.r.arm,counterWrist.x,counterWrist.y,counterWrist.z,-.54,-.82,-.22);
+    counterGrip.hold(counterQ,{thumb:.61,index:.51+.25*kick,middle:.94,ring:.96,pinky:.91});
+    counterMount.localToWorld(counterLeft);
+    counterSupport.wristAt(counterLeft,supportQ,counterWrist).applyMatrix4(worldInverse);
+    solve(LIMB.l.arm,counterWrist.x,counterWrist.y,counterWrist.z,.58,-.81,-.19);
+    counterSupport.hold(supportQ,.87-.41*clamp(device.release??change*.49));
+  }
+  function multiplayerPose(t,phase,speed,pitch,duck,ground,gear,land=0,strafe=0,forward=1){
+    const moving=clamp(speed/2.5),run=clamp((speed-2.6)/3.7);
+    const bend=.09+.19*run+.56*duck-.24*pitch-.061*gear.kick;
+    const turn=gear.guard*gear.jab*gear.lead;
+    torso(-.032*strafe*moving,-.50*duck-.024*moving*cos(phase*tau*2)-.067*land,-.09*duck,
+      bend,.024*sin(phase*tau)*moving-.36*turn,-.055*strafe*moving,t,0,-.57*pitch-.08*duck);
+    gaitTwist(phase,moving);
+    for(let i=0;i<2;i++){
+      const side=sides[i],sign=i?-1:1,step=frac(phase+i*.5),air=clamp((step-.57)/.43);
+      const ankle=read('foot_'+side),swing=moving*(1-.64*duck);
+      const travel=(.30-step+smoothUnit(air))*(.74+.28*run)*swing;
+      solve(LIMB[side].leg,sign*(Math.abs(ankle.x)+.022*duck)-.57*travel*strafe,ankle.y+
+        (ground?sin(air*Math.PI)*(.094+.099*run)*swing:.14+.051*sign),
+        ankle.z+travel*forward+.045*sign,.20*sign,0,1);
+      foot('foot_'+side,.19*sin(tau*air)*swing*forward,.07*sign-.16*strafe*moving);
+      if(!gear.device)carriage(side,step,moving,run,0,gear.guard,sign===gear.lead?gear.jab:0,sign!==gear.lead?gear.jab:0);
+    }
+    if(gear.device)carryPose(t,phase,moving,run,pitch,ground,land,strafe,gear);
+    face(t,.7,0,gear.kick*.14);
+  }
+  const rig={actor,multiplayerPose,festivalPalm:festHands?.[1].hand.socket,pose,dance,altarWork,deskWork,cellarWork,infoPose,archivePose,chartPose,wardSeat,visitorPose,factoryPose,tavernPose,festivalPose,greyPose,vialSocket:vialGrip?.socket,counterPose,counterMount,chairPose,tankPose,meditate,grip,walk,run,groundedY,npcInfo,reaction,reactionTick,isReacting,controllable,alive,chokePose,
     boxPose,strideLength:kind=>ghoulStride(kind)*size*actor.scale.z,atStation:()=>alive()&&!npcInfo?.hostile,
     resetBoxPose(){pose(0,0,0,0,0,0,.2);neutralHand('l');neutralHand('r');},
     resetGhoulPose(){

@@ -23,15 +23,17 @@ const plume={
 
 // A short, staged image-space cue. It uses no world lights, per-shot
 // allocations, scene collision or full-screen postprocessing.
-export function archiveShotFX(T,parent){
+export function archiveShotFX(T,parent,billboard=false){
   const root=new T.Group();root.name='Licht und Rauch';parent.add(root);
-  const glow=softTexture(T,false),fog=softTexture(T,true),plane=new T.PlaneGeometry();
+  const glow=softTexture(T,false),fog=softTexture(T,true),plane=billboard?null:new T.PlaneGeometry();
   const point=new T.Vector3(),dir=new T.Vector3(),across=new T.Vector3();
   const make=(map,color,additive)=>{
-    const o=new T.Mesh(plane,new T.MeshBasicMaterial({map,color,transparent:true,depthWrite:false,
-      blending:additive?T.AdditiveBlending:T.NormalBlending,toneMapped:!additive}));
+    const options={map,color,transparent:true,depthWrite:false,
+      blending:additive?T.AdditiveBlending:T.NormalBlending,toneMapped:!additive};
+    const o=billboard?new T.Sprite(new T.SpriteMaterial(options)):new T.Mesh(plane,new T.MeshBasicMaterial(options));
     root.add(o);return o;
   };
+  const rotate=(o,z)=>{if(billboard)o.material.rotation=z;else o.rotation.z=z;};
   const fireSprites=[make(glow,0xff932f,true),make(glow,0xffe5b5,true)];
   const vapor=Array.from({length:3},(_,i)=>make(fog,[0xb5bcc3,0xbfc6ca,0x8e9aa5][i],false));
   let age=Infinity,seed=0,quiet=false,scale=1,life=.06,density=1,roll=0,stretch=1;
@@ -41,7 +43,7 @@ export function archiveShotFX(T,parent){
       const o=fireSprites[i];
       o.visible=k>0;o.material.opacity=k*(quiet?.27:i?.93:.73);
       o.position.copy(point).addScaledVector(dir,i?.026:.052);
-      o.rotation.z=roll+i*.45;
+      rotate(o,roll+i*.45);
       o.scale.set((i?.113:.236)*(.74+.26*k)*stretch*scale,(i?.070:.152)*(.74+.26*k)*scale,1);
     }
     for(let i=0;i<vapor.length;i++){
@@ -53,7 +55,7 @@ export function archiveShotFX(T,parent){
       o.position.copy(point).addScaledVector(dir,.035+i*.026+t*(.26-i*.04))
         .addScaledVector(across,(i-1)*.037+t*.071*Math.sin(seed+i));
       o.position.y+=t*(.28+i*.036);
-      o.rotation.z=seed*.66+i*1.55+t*(i===1?1.9:-1.3);
+      rotate(o,seed*.66+i*1.55+t*(i===1?1.9:-1.3));
       o.material.opacity=fade*(.39-i*.035)*density;o.scale.set(spread*1.15,spread,1);
     }
   }

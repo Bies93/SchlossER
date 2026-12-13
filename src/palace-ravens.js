@@ -145,7 +145,7 @@ export function addPalaceRavens(T,scene,floor,onCall){
     }
   }
   for(const [i,b] of flock.entries())pose(b,i,{x:0,z:20},0);
-  return {nearest,damage,owns:b=>flock.includes(b),update(dt,p,surface){
+  return {hide(){for(const a of flock){a.bird.visible=false;a.shade.visible=false;}},nearest,damage,owns:b=>flock.includes(b),update(dt,p,surface){
     if(!dt||!surface)return false;
     let effects=featherTick(dt);
     for(const b of flock)if(!b.alive)effects=fallTick(b,dt)||effects;

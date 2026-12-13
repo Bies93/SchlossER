@@ -54,7 +54,7 @@ export function galleryHatch(T,root,world,materials){
     const l=Math.max(x0+.019,a),s=Math.min(x1-.019,b),n=Math.max(z0+.021,c),t=Math.min(z1-.020,e);
     if(l<s&&n<t)part(m,l,s,y-Y,h-Y,n,t);
   }
-  return {tile,finish:()=>k.flush(lid.name),
+  return {control:d,tile,finish:()=>k.flush(lid.name),
     open:()=>d.progress>=.92, shown:()=>d.progress>.006, settled:()=>d.progress===d.target,
     target(p,look){
       if(p.y<Y-.113)return null;

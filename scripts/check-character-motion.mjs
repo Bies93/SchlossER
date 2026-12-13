@@ -6,6 +6,8 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {installHumans,createHuman} from '../src/human-character.js';
 import {NPCS} from '../src/npc-lines.js';
 import {ghoulCostumes} from '../src/ghoul-costume.js';
+import {SKINS} from '../src/deathmatch-round.js';
+import {EQUIPMENT} from '../src/ego-assets.js';
 
 globalThis.self=globalThis;
 globalThis.createImageBitmap=async()=>({width:1,height:1,close(){}});
@@ -51,6 +53,25 @@ for(const id of ids){
     assert(extended.z>home.z+.28,id+' guard to contact');
   }
 }
+// The eight player models have different arm lengths. Check the visible
+// hand positions in prop space after the complete skeleton has updated.
+for(const id of SKINS){
+  const rig=createHuman(T,id,{replica:true}),mount=rig.counterMount;
+  assert.equal(rig.npcInfo,null);
+  for(const spec of EQUIPMENT){
+    const gear={device:{left:new T.Vector3()},spec,kick:0,guard:0,jab:0,lead:0,aim:1,lower:0,reload:-1,wall:0};
+    for(const [speed,duck,pitch] of [[0,0,0],[4,0,.26],[1,1,-.28]]){
+      rig.multiplayerPose(1,.29,speed,pitch,duck,1,gear);
+      rig.actor.updateMatrixWorld(true);
+      const hand=side=>mount.worldToLocal(rig.joint('index_03_'+side).getWorldPosition(new T.Vector3()));
+      const contact=new T.Vector3().fromArray(spec.fore);
+      contact.z=Math.max(contact.z,-.34);
+      assert.ok(hand('l').distanceTo(contact)<.12,id+' '+spec.kind+' support hand');
+      assert.ok(hand('r').distanceTo(new T.Vector3().fromArray(spec.grip))<.12,id+' '+spec.kind+' hand');
+    }
+  }
+}
+console.log(SKINS.length+' Deathmatch-Figuren und '+EQUIPMENT.length+' Modelle in drei Haltungen geprüft.');
 const dress=ghoulCostumes(T);
 for(let slot=0;slot<4;slot++){
   const rig=dress(slot),actor=rig.actor,jaw=actor.getObjectByName('Nachtgarten · Unterkiefer');

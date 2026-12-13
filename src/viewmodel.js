@@ -79,7 +79,7 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
   });
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,owned=[-1,...style.flatMap((spec,i)=>spec.starter?[i]:[])],
     names=style.map(n=>n.label.split(' · ').at(-1));
-  let selected=-1,pending=-1,swap=null,aiming=false,ads=0,t0=null,step=0,clock=0;
+  let selected=-1,pending=-1,swap=null,aiming=false,ads=0,holster=0,t0=null,step=0,clock=0;
   let moving=0,running=0,strafe=0,inertia=0,previousYaw=player.body.rotation.y,wheel=0,wheelAt=0,wheelStepAt=-1000;
   let wasPermitted=false,serial=0,leftHeld=false,touchHeld=false,burst=0,lastShot=-Infinity,dryLatched=false;
   let wall=0,nextWall=-Infinity,wallDistance=Infinity,hitUntil=0,hitType='',noticeUntil=0,notice='';
@@ -150,7 +150,7 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     if(!isActive()||swap||!equipmentAllowed())return false;
     if(selected<0){
       if(!melee.begin(clock))return false;
-      onFire('melee');rollSpring.push(melee.side*.12);refresh();return true;
+      onFire('melee',selected,melee.side);rollSpring.push(melee.side*.12);refresh();return true;
     }
     const n=style[selected],weapon=states[selected];
     if(!weapon.rounds&&dryLatched)return false;
@@ -170,7 +170,7 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     kickback.push(n.recoil*52*brace);tiltSpring.push(n.recoil*48*brace);
     pitchSpring.push(n.recoil*(n.kind==='shotgun'?24:19)*brace);yawSpring.push(n.recoil*11*side*brace);
     rollSpring.push(n.recoil*16*side*brace);
-    onFire(n.kind);
+    onFire(n.kind,selected,0);
     syncProjection();camera.updateWorldMatrix(true,false);camera.getWorldPosition(origin);
     aimScreen.set(0,0);
     projector.setFromCamera(aimScreen,camera);
@@ -260,7 +260,7 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
     const permitted=equipmentAllowed(),transition=!!swap;
     if(!permitted&&wasPermitted){leftHeld=touchHeld=aiming=false;fx.clear();melee.cancel();clearEffects();}
     wasPermitted=permitted;
-    let holster=0;
+    holster=0;
     if(swap){
       const age=clock-swap.at;
       if(age>=swap.down&&!swap.shown){display(pending);swap.shown=true;}
@@ -387,7 +387,7 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
   }
   const preset=lights.preset;
   function stop(){
-    leftHeld=touchHeld=aiming=false;ads=0;t0=null;pitchLag=landImpulse=0;previousPitch=camera.parent.rotation.x;moving=running=strafe=inertia=0;wheel=0;swap=null;display(pending);
+    leftHeld=touchHeld=aiming=false;ads=0;t0=null;pitchLag=landImpulse=0;previousPitch=camera.parent.rotation.x;moving=running=strafe=inertia=0;wheel=0;swap=null;holster=wall=0;display(pending);
     states[selected]?.cancel();melee.cancel();fists.group.visible=false;clearRecoil();noticeUntil=hitUntil=0;dryLatched=false;
     for(const c of cases)c.o.visible=false;
     camera.position.y=0;camera.rotation.set(0,0,0);syncProjection();clearEffects();refresh();
@@ -450,6 +450,16 @@ export function makeViewmodel(T,scene,camera,player,world,floorHeight,canvas,isA
       if(selected>=0)onAction(style[selected].kind,'equip');refresh();
     },
     playerHit(side){pitchSpring.push(.63);yawSpring.push(side*.26);rollSpring.push(side*.48);},
+    // Compact animation channels for the other players' world-space rigs.
+    appearance(){
+      const v=states[selected]?.visual(clock);
+      return [selected,ads,v?.reload??-1,Number(!!v?.loaded),holster,wall];
+    },
+    replica(index){
+      const copy=devices[index].replica();
+      worldCopy(copy.root);copy.root.visible=true;
+      return copy;
+    },
     npcWeapon(kind){
       const i=style.findIndex(n=>n.kind===kind);
       const device=devices[i].replica();worldCopy(device.root);

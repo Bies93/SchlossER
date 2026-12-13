@@ -163,14 +163,14 @@ export function bindPlayerInput({canvas, pad, jumpButton, player, active, pause,
     stick.run = false;
     nub.style.transform = '';
   };
-  function clear() {
-    keys.clear(); player.stop(); awaitingLock = false;
+  function clear({keepLock=false}={}) {
+    keys.clear(); player.stop(); if(!keepLock)awaitingLock=false;
     if (drag.id !== null && canvas.hasPointerCapture(drag.id)) canvas.releasePointerCapture(drag.id);
     if (moveId !== null && moveTarget.hasPointerCapture(moveId)) moveTarget.releasePointerCapture(moveId);
     drag.id = moveId = null;
     moveTarget = null;
     clearStick();
-    if (locked()) document.exitPointerLock();
+    if (!keepLock&&locked()) document.exitPointerLock();
   }
   const fallback = () => {
     if (!awaitingLock || !active()) return;

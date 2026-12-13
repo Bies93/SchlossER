@@ -252,6 +252,6 @@ export function makeHall(T,root,M,world,leaves,poster,seal,moosfunk){
     return {changed,shadow};
   }
   function setPreset(id){preset=id;wings.setPreset(id);hallShade.emissiveIntensity=id==='night'?.86:.58}
-  return {doors:Object.fromEntries(doors.map(d=>[d.id,d])),targetFor,commit,usable,update,setPreset,butler,prepareLab:lab.prepare,labVisible:lab.visible,seesLabExit:lab.seesExit,lodgeOpen:wings.hatch.open,
+  return {matchDoors:[...doors,wings.hatch.control,...lab.doors],doors:Object.fromEntries(doors.map(d=>[d.id,d])),targetFor,commit,usable,update,setPreset,butler,prepareLab:lab.prepare,labVisible:lab.visible,seesLabExit:lab.seesExit,lodgeOpen:wings.hatch.open,
     staffTalk(player,camera){return lab.staffTalk(player.body.position,camera.getWorldDirection(look));}};
 }

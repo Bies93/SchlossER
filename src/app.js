@@ -1,3 +1,4 @@
+import {deathmatch} from './deathmatch.js';
 import {parkAir} from './park-air.js';
 import {setWeather,outdoors,rain} from './climate.js';
 import {guardLocalLights} from './local-light-budget.js';
@@ -233,7 +234,7 @@ async function start(){
  const audio=makeAudio(()=>{
    c.updateWorldMatrix(true,false);const e=c.matrixWorld.elements;
    return {x:e[12],y:e[13],z:e[14],rightX:e[0],rightZ:e[2]};
- },payload.music,payload.galleryChoir,payload.orbVoice,payload.clubMusic,payload.prisonerVoice,payload.npcVoices,payload.weaponSounds,payload.ravenCall,payload.bergMusic,payload.festivalMusic);
+ },payload.music,payload.galleryChoir,payload.orbVoice,payload.clubMusic,payload.prisonerVoice,payload.npcVoices,payload.weaponSounds,payload.ravenCall,payload.bergMusic,payload.festivalMusic,payload.deathmatchMusic);
  // Audio owns the URLs it can still request. Do not pin a second copy of the
  // finished GLBs/textures as base64 strings in the standalone version.
  payload=null;
@@ -262,7 +263,7 @@ async function start(){
  const action=$('enter');
  const active=()=>document.body.dataset.state==='playing';
  let conversation=null;
- const dialogueOpen=()=>Boolean(conversation?.pending()),controls=()=>active()&&!dialogueOpen();
+ const dialogueOpen=()=>Boolean(conversation?.pending()),controls=()=>active()&&!dialogueOpen()&&match.ready;
  const layerPasses=[0,LAB_LAYER,WC_LAYER,CHAPTER_LAYER,UPPER_LAYER,ATTIC_LAYER,BERG_LAYER];
  const coarse=matchMedia('(pointer: coarse)'),ghoulOption=$('with-ghouls');
  let started=false,ghoulsEnabled=false,firstRound=false,spawnCheck=0,ghoulsWarming=null,ghoulsReady=false;
@@ -318,7 +319,7 @@ async function start(){
  const vitals=playerVitals(),healthUI=$('health-ui'),healthValue=$('health-value'),healthMeter=$('health-meter');
  const hurtUI=$('hurt-vignette'),comfort=matchMedia('(prefers-reduced-motion: reduce)');
  function paintHealth(){
-   healthUI.toggleAttribute('data-live',ghoulsEnabled||vitals.hp<100);
+   healthUI.toggleAttribute('data-live',ghoulsEnabled||match.playing||vitals.hp<100);
    const hp=String(vitals.hp);
    if(healthValue.textContent!==hp){healthValue.textContent=hp;healthMeter.setAttribute('aria-valuenow',hp);
      healthMeter.style.setProperty('--hp',vitals.hp*.01);}
@@ -352,7 +353,7 @@ async function start(){
  garden.wildlife.bind(text=>showQuest(text,'Jagd im Ostgarten'),audio.wildlifeCue);
  const viewmodel=makeViewmodel(T,s,c,player,world,floorHeight,canvas,controls,refresh,
    undefined,targets,
-   kind=>{const p=player.body.position;if(activeLayers().layer===0)garden.wildlife.startle(p,26);audio.shot(kind,activeLayers().layer!==0?'cellar':hallFloor(p.x,p.z)!==null?'hall':'outdoor');},
+   (kind,item,side)=>{const p=player.body.position;if(match.playing)match.cue(item,side);else if(activeLayers().layer===0)garden.wildlife.startle(p,26);audio.shot(kind,activeLayers().layer!==0?'cellar':hallFloor(p.x,p.z)!==null?'hall':'outdoor');},
    audio.shotContact,audio.weaponAction,geometryQuery,activeLayers,{root:$('combat-hud'),weapon:$('ammo-weapon'),
      rounds:$('ammo-rounds'),reserve:$('ammo-reserve'),status:$('ammo-status')});
  viewmodel.setQuality(quality);
@@ -523,6 +524,15 @@ async function start(){
  const gearAt=()=>{const {mask,layer}=activeLayers();return pickups.target(c,mask,layer);};
  const localTarget=()=>{
    const pos=player.body.position,look=c.getWorldDirection(interactionLook);
+   if(match.playing){
+     if(bergInside(pos))return puddle.target(pos,look,false);
+     const portal=pos.y>-.6&&pos.y<1.75&&puddle.target(pos,look,true);
+     if(portal)return portal;
+     const access=upper.target(pos,look);
+     if(access||upper.inside(pos)||player.motion.climbing)return access??null;
+     const gate=chapter.target(pos,look)??wc.target(pos,look);
+     return gate?.action?null:gate;
+   }
    if(bergInside(pos))return puddle.target(pos,look,false)??gearAt();
    if(pos.y>-.60&&pos.y<1.75){
      const extra=puddle.target(pos,look,true)??weather.target(pos,look);
@@ -542,6 +552,11 @@ async function start(){
  };
  function hallOrPerson(){
    if(player.motion.climbing)return null;
+   if(match.playing){
+     if(bergInside(player.body.position)||upper.inside(player.body.position))return null;
+     const d=hall.targetFor(player,c);
+     return d?.action||d?.id==='gallery-choir'?null:d;
+   }
    if(bergInside(player.body.position)||upper.inside(player.body.position))return names.target();
    const hallTarget=hall.targetFor(player,c);
    return hallTarget&&hallTarget.id!=='gallery-choir'?hallTarget:names.target()??hallTarget;
@@ -564,8 +579,9 @@ async function start(){
  }
  function handleDoor(){
    if(!controls())return;
-   const now=performance.now();names.sample(now,true);
+   const now=performance.now();if(!match.playing)names.sample(now,true);
    const local=localTarget();
+   if(match.playing&&!local&&!hallOrPerson())return;
    if(local?.action==='survival-ammo'){
      const item=round.collect(local);
      if(item){viewmodel.giveSupply(item.ammo);announceGhoul(item.label,'supply');}
@@ -729,8 +745,7 @@ async function start(){
      if(budget.skip(time)){schedule();return;}
      if(controls()&&input.tick(time))dirty=true;
      audio.ambience(player.body.position);audio.club(clubMix(player.body.position));
-     chapelCue(time,player.body.position);
-     orbCue(time,player.body.position);
+     if(!match.playing){chapelCue(time,player.body.position);orbCue(time,player.body.position);}
      if(ghoulsEnabled&&ghoulsReady){
        if(firstRound&&ghoulsReady&&time>=spawnCheck&&round.inside(player.body.position)){
          spawnCheck=time+600;if(round.begin(player.body.position)){firstRound=false;dirty=true;}
@@ -754,21 +769,23 @@ async function start(){
      audio.festival(layer===0?player.body.position:null,garden.festival.playing);
      if(puddle.update(dt,player.body.position,layer===0,c,audio.bergPhase()))dirty=true;
      if(weather.update(dt,player.body.position,c.getWorldDirection(interactionLook),layer===0))dirty=true;
-     if(garden.wildlife.update(dt,player.body.position,layer===0))dirty=true;
-     if(ravens.update(dt,player.body.position,layer===0))dirty=true;
-     if(meditation.update(dt,player.body.position,layer===0))dirty=true;
-     if(marcel.update(dt,player.body.position,layer===0))dirty=true;
-     if(infoStand.update(dt,player.body.position,layer===0))dirty=true;
-     if(standQuest.update(dt,layer===0))dirty=true;
-     if(grey.update(dt,player.body.position,layer===0,c))dirty=true;
-     if(garden.festival.tick(dt,player.body.position,layer===0,audio.festivalDart))dirty=true;
-     if(tickFundsache(dt))dirty=true;
      geometryQuery.invalidateMoving();
-     if(counterfire.update(dt,player.body.position))dirty=true;
-     if(boxing.update(dt,player.body.position))dirty=true;
-     if(pickups.update(dt,mask))dirty=true;
+     if(!match.playing){
+       if(garden.wildlife.update(dt,player.body.position,layer===0))dirty=true;
+       if(ravens.update(dt,player.body.position,layer===0))dirty=true;
+       if(meditation.update(dt,player.body.position,layer===0))dirty=true;
+       if(marcel.update(dt,player.body.position,layer===0))dirty=true;
+       if(infoStand.update(dt,player.body.position,layer===0))dirty=true;
+       if(standQuest.update(dt,layer===0))dirty=true;
+       if(grey.update(dt,player.body.position,layer===0,c))dirty=true;
+       if(garden.festival.tick(dt,player.body.position,layer===0,audio.festivalDart))dirty=true;
+       if(tickFundsache(dt))dirty=true;
+       if(counterfire.update(dt,player.body.position))dirty=true;
+       if(boxing.update(dt,player.body.position))dirty=true;
+       if(pickups.update(dt,mask))dirty=true;
+     }
      if(vitals.tick(dt))paintHealth();
-     if(vitals.down){
+     if(vitals.down&&!match.playing){
        pause();document.body.dataset.state='defeated';
        $('respawn').focus({preventScroll:true});return;
      }
@@ -776,7 +793,7 @@ async function start(){
      if(state.shadow)r.shadowMap.needsUpdate=true;
      if(targets.tick(dt,mask))dirty=true;
      if(dialogueOpen()&&!conversation.pending()?.alive?.())conversation.close('interrupt');
-     if(!dialogueOpen())names.sample(time);
+     if(!match.playing&&!dialogueOpen())names.sample(time);
      doorPrompt();
      if(mask&1){
        visibility.begin(c,frustum,mask,layer,false);
@@ -785,6 +802,7 @@ async function start(){
        if(pauli.tick(time,c))dirty=true;
      }
      if(viewmodel.update(time))dirty=true;
+     if(match.playing){match.update(time,dt,layer);dirty=true;}
      touchEquipment.update();
    }
    if(dirty){
@@ -799,13 +817,14 @@ async function start(){
    conversation.close('pause');
    leaveChapel();leavePrison();orbSince=null;hideCaption();names.clear();
    touchEquipment.clear();input.clear();fountain.stop?.();viewmodel.stop();round.stop();audio.pause();lastDoorTime=null;doorPrompt();
-   if(focus) action.focus({preventScroll:true});
+   if(match.playing)match.idle(activeLayers().layer);
+   if(focus)(match.playing?$('dm-play'):action).focus({preventScroll:true});
  }
  function leaveFullscreen(){
    if(document.fullscreenElement)document.exitFullscreen()?.catch(()=>{});
  }
  const input=bindPlayerInput({
-   canvas,pad:$('stick'),jumpButton:$('jump'),player,active:controls,pause:reason=>{
+   canvas,pad:$('stick'),jumpButton:$('jump'),player,active:()=>active()&&!dialogueOpen(),pause:reason=>{
      pause(!document.hidden&&document.hasFocus());
      if(reason==='escape'||reason==='unlock')leaveFullscreen();
    },
@@ -846,7 +865,7 @@ async function start(){
    budget.reset();
    const first=!started, touch=event.pointerType==='touch'||event.pointerType!=='mouse'&&coarse.matches;
    if(!started){
-     started=true;ghoulsEnabled=firstRound=ghoulOption.checked;audio.mode(ghoulsEnabled);
+     started=true;ghoulsEnabled=firstRound=ghoulOption.checked;audio.mode(ghoulsEnabled,match.playing);
      if(ghoulsEnabled){setupSurvival();warmGhouls();}
    }
    audio.play();
@@ -888,6 +907,42 @@ async function start(){
    try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
    catch{ /* Fullscreen is optional; the walk still works. */ }
  };
+ const match=deathmatch(T,{
+   scene:s,player,camera:c,world,floorAt:floorHeight,viewmodel,
+   doors:[...hall.matchDoors,...chapter.matchDoors,...wc.matchDoors],
+   conditions:()=>({light:lighting.id,weather:climate.value}),
+   begin(settings){
+     ghoulOption.checked=false;
+     if(['dusk','night'].includes(settings?.light))selectLight(settings.light);
+     if(['fair','shower','haze'].includes(settings?.weather)){
+       climate.value=settings.weather;setWeather(settings.weather);lighting.applyLighting(lighting.id);
+     }
+     // The solo simulation is restored by returning to the main menu.
+     for(const n of namedHumans(T)){
+       n.alive=false;n.actor.visible=false;
+       if(n.shadow)n.shadow.visible=false;
+     }
+     names.clear();garden.wildlife.update(0,player.body.position,false);ravens.hide();
+     upper.unlock(performance.now()-1000);
+     targets.setMatch(match);paintHealth();refresh();
+   },
+   respawn(at){
+     input.clear({keepLock:true});touchEquipment.clear();viewmodel.stop();viewmodel.clearShots();
+     upper.resetClimb();player.relocate(at);viewmodel.survivalKit(SURVIVAL_KIT);
+     vitals.reset();paintHealth();names.clear();hideCaption();lastDoorTime=null;
+   },
+   applyHealth(hp,from){
+     if(hp<vitals.hp){
+       if(from&&controls())damagePlayer(vitals.hp-hp,from);
+       else vitals.hit(vitals.hp-hp);
+     }
+     if(!hp){input.clear({keepLock:true});touchEquipment.clear();viewmodel.stop();}
+     paintHealth();
+   },
+   onSound(pos,layer,sound){if(active()&&(activeLayers().mask&(1<<layer)))audio.counterCue(sound,pos);},
+   refresh,play:enterGame,
+   stop(){pause();if(document.pointerLockElement)document.exitPointerLock();leaveFullscreen();}
+ });
  const choices=[...$('lighting').querySelectorAll('[data-light]')];
  function selectLight(id,remember=false){
    if(!lighting.applyLighting(id))return false;

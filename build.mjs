@@ -13,15 +13,17 @@ const filepath=(name)=>path.join(root,name);
 const template=await readFile(filepath('src/template.html'),'utf8');
 const bootAssets={ART:'assets/loading-schloss-kupferstich.webp',
   DESK:'assets/loading-archivgrund.webp',SEAL:'assets/loading-wachssiegel.webp'};
-const license=await readFile(filepath('node_modules/three/LICENSE'),'utf8');
+const libraries=['three','peerjs','peerjs-js-binarypack','@msgpack/msgpack','eventemitter3','sdp','webrtc-adapter'];
+const license=(await Promise.all(libraries.map(async name=>name+'\n'+await readFile(
+  filepath('node_modules/'+name+'/LICENSE'+(name==='webrtc-adapter'?'.md':'')),'utf8')))).join('\n\n');
 const turf=Buffer.from(bakeTurf(gardenTurfInput(T))).toString('base64');
-const bundle=(await build({define:{__TURF_BITS__:JSON.stringify(turf)},entryPoints:[filepath('src/app.js')],bundle:true,minify:true,write:false,legalComments:'inline'})).outputFiles[0].text;
+const bundle=(await build({define:{__TURF_BITS__:JSON.stringify(turf)},entryPoints:[filepath('src/app.js')],bundle:true,minify:true,write:false,legalComments:'inline'})).outputFiles[0].text.replace(/[ \t]+$/gm,'');
 const names=['sandstone_facade','sandstone_trim','fountain_stone','oak_door','plaza_pavers','roof_slate'];
 const refs={model:'assets/schloss.glb',sculptures:'assets/skulpturen.glb',music:'assets/moorlicht.mp3',clubMusic:'assets/schlosskeller-2099.mp3',
   galleryPoster:'assets/galerie-bies.webp',galleryChoir:'assets/galerie-chor.mp3',orbVoice:'assets/orb-stimme.flac',
   prisonerVoice:'assets/kammer-07.flac',lodgeSeal:'assets/logensiegel.svg',humans:'assets/human-cast.glb',maps:{},
   ravenCall:'assets/sfx/raven-grand-teton.mp3',bergMusic:'assets/berg-walzer.mp3',
-  festivalMusic:'assets/zwannis-polka.mp3',
+  festivalMusic:'assets/zwannis-polka.mp3',deathmatchMusic:'assets/Letztes_Gelaeut.ogg',
   npcVoices:Object.fromEntries(Object.entries(NPC_VOICE_FILES).map(([id,file])=>[id,'assets/npc-voices/'+file])),
   weaponSounds:Object.fromEntries(Object.entries(WEAPON_SFX).map(([id,file])=>[id,'assets/sfx/'+file]))};
 for(const n of names)refs.maps[n]=Object.fromEntries(['albedo','normal'].map(type=>[type,'assets/'+n+'_'+type+'.webp']));
@@ -41,7 +43,7 @@ await writeFile(filepath('index.html'),make(webRefs,'<script src="./viewer.js?v=
   .replace('<title>',()=>preloads+'\n<title>'));
 if(process.argv.includes('--offline')){
  const inline=(name,bytes)=>{
-   const mime=name.endsWith('.webp')?'image/webp':name.endsWith('.mp3')?'audio/mpeg':name.endsWith('.flac')?'audio/flac':name.endsWith('.svg')?'image/svg+xml':'application/octet-stream';
+   const mime=name.endsWith('.webp')?'image/webp':name.endsWith('.mp3')?'audio/mpeg':name.endsWith('.ogg')?'audio/ogg':name.endsWith('.flac')?'audio/flac':name.endsWith('.svg')?'image/svg+xml':'application/octet-stream';
    return 'data:'+mime+';base64,'+bytes.toString('base64');
  };
  const [embedded,offlineBoot]=await Promise.all([transform(refs,inline),transform(bootAssets,inline)]);

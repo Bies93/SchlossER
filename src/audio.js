@@ -6,10 +6,10 @@ const sound={
   wood:[156,724,2450,.105]
 };
 const FOOT_LEVEL=.34; // About -9.4 dB, applied to every layer of the step.
-export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,npcUrls={},weaponUrls={},ravenUrl,bergUrl,festivalUrl) {
+export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,npcUrls={},weaponUrls={},ravenUrl,bergUrl,festivalUrl,deathmatchUrl) {
   const weapons=weaponBank(weaponUrls);
   let ctx,master,music,sfx,verb,noise,ac,playing=false,combat=false,enabled=true,bedTime=0;
-  let track,loading,source,voice,started=0,offset=0;
+  let track,loading,source,voice,started=0,offset=0,matchTrack=null;
   let danceBus,danceWet=0,danceBuffer,danceLoad,danceRetry=0,danceNode,danceStart=0,danceOffset=0;
   let bergBus,bergWet=false,bergPlaying=false,bergLoad,bergBuffer,bergNode,bergRetry=0,bergStart=0;
   let festivalGain,festivalPan,festivalBuffer,festivalLoad,festivalNode,festivalMix=0,festivalRetry=0;
@@ -90,15 +90,16 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
     source.onended=()=>{source.disconnect();hi.disconnect();lo.disconnect();g.disconnect();bus.close()};
   }
   function startTrack(){
-    if(!live()||source||!musicUrl)return;
+    const url=matchTrack||musicUrl;
+    if(!live()||source||!url)return;
     if(!track){
       // Decode once, only when sound is requested. A single buffer source
       // loops on a sample boundary without a media-element seek or timer.
-      loading??=fetch(musicUrl).then(r=>{if(!r.ok)throw Error('Musik nicht erreichbar');return r.arrayBuffer()})
+      loading??=fetch(url).then(r=>{if(!r.ok)throw Error('Musik nicht erreichbar');return r.arrayBuffer()})
         .then(bytes=>{
           const Offline=globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext;
           // 32 kHz preserves the useful bandwidth of this track and bounds stereo PCM memory.
-          let decoder=ctx;if(Offline)try{decoder=new Offline(2,1,32000)}catch{}
+          let decoder=ctx;if(Offline&&!matchTrack)try{decoder=new Offline(2,1,32000)}catch{}
           return decoder.decodeAudioData(bytes);
         }).then(decoded=>{track=decoded;startTrack()}).catch(()=>{}).finally(()=>{loading=null});
       return;
@@ -601,7 +602,7 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
   }
   // One decoded loop for stair and dance floor. Movement only changes gain.
   function club(amount){
-    if(!live())amount=0;
+    if(matchTrack||!live())amount=0;
     if(!amount){
       if(!danceNode)return;
       const n=danceNode,t=ctx.currentTime;danceNode=null;
@@ -627,7 +628,7 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
     if(Math.abs(danceWet-amount)>.005||amount===1&&danceWet!==1){danceWet=amount;mix();}
   }
   function berg(inside,musician=true){
-    const room=Boolean(inside&&live()),on=Boolean(room&&musician&&bergUrl);
+    const room=Boolean(!matchTrack&&inside&&live()),on=Boolean(room&&musician&&bergUrl);
     if(room!==bergWet||on!==bergPlaying){bergWet=room;bergPlaying=on;mix();}
     if(!on){
       if(bergNode){bergNode.stop(ctx.currentTime+.22);bergNode=null;}
@@ -662,7 +663,7 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
   }
   function festival(playerAt,playing=true){
     let amount=0,pan=0;
-    if(playing&&playerAt&&festivalUrl&&live()){
+    if(!matchTrack&&playing&&playerAt&&festivalUrl&&live()){
       const dx=FESTIVAL_PA.x-playerAt.x,dz=FESTIVAL_PA.z-playerAt.z,d=Math.hypot(dx,dz);
       const fade=Math.max(0,Math.min(1,(26-d)/20));
       amount=fade*fade*(3-2*fade);
@@ -755,7 +756,9 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
     preloadNpc(...ids){if(ctx)for(const id of ids)if(npcUrls[id])void prepareClip(npcUrls[id]).catch(()=>{});},
     foot,creature,ambience,wildlifeCue,club,clubPhase,berg,festival,
     bergPhase:()=>bergNode&&bergPlaying?ctx.currentTime-bergStart:null,puddleCue,weatherCue,crownCue,hatch,upperReveal,playChoir,choirStatus,playMoosfunk,playChapel,
-    playNpc,npcTalking,stopNpc,raven,festivalDart,greyCue,preloadWeapons:weapons.preload,stopChapel:stopRadio,mode:on=>{combat=on},
+    playNpc,npcTalking,stopNpc,raven,festivalDart,greyCue,preloadWeapons:weapons.preload,stopChapel:stopRadio,
+    // Set once on the first play gesture, before any track has been requested.
+    mode(on,deathmatch=false){combat=on;matchTrack=deathmatch?deathmatchUrl:null;},
     playOrb:at=>playChoir(at,orbUrl),stopOrb(){if(choirRequest?.url===orbUrl||choirVoice?.url===orbUrl)stopChoir();},
     grate,priestMurmur,playPrisoner:at=>playChoir(at,prisonerUrl),
     stopPrisoner(){if(prisonerUrl&&(choirRequest?.url===prisonerUrl||choirVoice?.url===prisonerUrl))stopChoir();},

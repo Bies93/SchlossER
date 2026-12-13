@@ -200,11 +200,17 @@ export function buildWeapon(T,spec,assembly,m,loadedBolt){
     slide.box(m.coat,[.059,.004,-.166],[.008,.015,.018],.0016);
     const root=A.build(),flag=slide.build(),magazine=mag.build();root.add(magazine,flag);
     const reticle=lens(T,root,spec.sight,'rifle');
-    return {root,optic:true,left,animate(age,{reload=-1}={},ads=0){
-      reticle.value=ads;
-      animateMagazine(magazine,left,reload,.184,-.132,-.172);
-      flag.position.z=.018*(ramp(0,.019,age)-ramp(.041,.094,age))+
-        .024*(ramp(.79,.86,reload)-ramp(.87,.97,reload));
+    function parts(root,magazine,flag,left,aim){
+      return {root,optic:true,left,animate(age,{reload=-1}={},ads=0){
+        if(aim)aim.value=ads;
+        animateMagazine(magazine,left,reload,.184,-.132,-.172);
+        flag.position.z=.018*(ramp(0,.019,age)-ramp(.041,.094,age))+
+          .024*(ramp(.79,.86,reload)-ramp(.87,.97,reload));
+      }};
+    }
+    return {...parts(root,magazine,flag,left,reticle),replica(){
+      const model=root.clone();
+      return parts(model,model.children[root.children.indexOf(magazine)],model.children[root.children.indexOf(flag)],new T.Vector3());
     }};
   }
   if(type==='pistol'){
@@ -270,7 +276,7 @@ export function buildWeapon(T,spec,assembly,m,loadedBolt){
     return {root,left,animate:(...args)=>animateParts(slide,magazine,left,...args),replica(){
       const model=root.clone(),slideCopy=model.children.at(-2),magCopy=model.children.at(-1),support=new T.Vector3();
       model.visible=true;
-      return {root:model,animate:(...args)=>animateParts(slideCopy,magCopy,support,...args)};
+      return {root:model,left:support,animate:(...args)=>animateParts(slideCopy,magCopy,support,...args)};
     }};
   }
   // Amber: sculpted wood silhouette, longitudinal flutes, top and lower
@@ -324,14 +330,18 @@ export function buildWeapon(T,spec,assembly,m,loadedBolt){
   const head=new T.Mesh(new T.CylinderGeometry(.0096,.010,.016,10),m.brass);
   hull.position.y=.008;head.position.y=-.019;shell.add(hull,head);
   root.add(pump,shell);
-  return {root,left,animate(age,{reload=-1}={}){
-    pump.position.z=pumpShift(age);
-    const reach=ramp(0,.36,reload)-ramp(.73,1,reload),insert=ramp(.31,.67,reload);
-    left.set(-.059*reach,-.069*reach,pump.position.z+.262*reach);
-    shell.visible=reload>=0&&reload<.67;
-    shell.position.set(-.104*(1-insert),-.176+.11*insert,-.064-.062*insert);
-    shell.rotation.x=1.25+insert*.32;
-  }};
+  function parts(root,left){
+    const [pump,shell]=root.children.slice(-2);
+    return {root,left,animate(age,{reload=-1}={}){
+      pump.position.z=pumpShift(age);
+      const reach=ramp(0,.36,reload)-ramp(.73,1,reload),insert=ramp(.31,.67,reload);
+      left.set(-.059*reach,-.069*reach,pump.position.z+.262*reach);
+      shell.visible=reload>=0&&reload<.67;
+      shell.position.set(-.104*(1-insert),-.176+.11*insert,-.064-.062*insert);
+      shell.rotation.x=1.25+insert*.32;
+    }};
+  }
+  return {...parts(root,left),replica(){return parts(root.clone(),new T.Vector3());}};
 }
 
 function animateMagazine(mesh,left,p,z,y,drop){

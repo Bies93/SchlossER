@@ -38,7 +38,7 @@ export function makeCellGate(T,room,world,materials,F){
     prompt(ok){return !ok?(t===control.target?'Vom Gitter zurücktreten':'Das Gitter rollt …'):control.target?'Huberts Zelle schließen':'Huberts Zelle öffnen';}};
   function position(f){return c+travel*f*f*(3-2*f);}
   leaf.position.set(c,F,z);
-  return {update(dt,p){
+  return {control,update(dt,p){
     if(t===control.target||dt<=0)return false;
     const next=t+Math.sign(control.target-t)*Math.min(dt*.89,Math.abs(control.target-t)),x=position(next);
     if(here(p)&&nearLeaf(p,x))return false;

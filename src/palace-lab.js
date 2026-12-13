@@ -183,7 +183,7 @@ export function addPalaceLab(T,root,world,M,moosfunk){
   addLabGraffiti(T,shell);
   const deck=makeLabDeck(T,root,world,materials,(room,graphics)=>buildChambers(T,room,world,materials,graphics,moosfunk));
   const usable=p=>d.target===0||Math.abs(p.x-gateX)>.60;
-  return {
+  return {doors:[d,...deck.doors],
     target(p,look){
       if(labLower(p.y))return deck.target(p,look);
       const dx=gateX-p.x,dz=centre-p.z,dist=Math.hypot(dx,dz);

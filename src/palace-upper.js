@@ -275,7 +275,7 @@ export function addPalaceUpper(T,scene,facade,upperWorld,atticWorld,M,height){
     camera.layers.set(ATTIC_LAYER);camera.position.set(30.9,ATTIC_FLOOR+1.67,-2);camera.lookAt(1,ATTIC_FLOOR+1.45,0);
     await warmRoom(T,renderer,scene,camera,[attic.root]);
   }
-  return {prepare,update,target,atticTarget:attic.target,atticUse:attic.use,unlock,step,request(d){requested=d;},inside:upper,visible:()=>room.visible,
+  return {resetClimb(){progress=null;requested=0;},prepare,update,target,atticTarget:attic.target,atticUse:attic.use,unlock,step,request(d){requested=d;},inside:upper,visible:()=>room.visible,
     seeGarden,insideAttic:attic.inside,stairLink:attic.linked,downSnap:attic.downSnap,
     floorAt:(x,z,y)=>attic.floorAt(x,z,y)??(y>UPPER_FLOOR-.26&&insidePlan(x,z,.164)?UPPER_FLOOR:null),
     ceilingAt(x,z,y){

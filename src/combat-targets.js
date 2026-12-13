@@ -7,14 +7,14 @@ import {planCollapse} from './npc-collapse.js';
 export function combatTargets(T,visibility,ghouls,world,floorAt,onDeath,ravens,onHit,wildlife){
   const point=new T.Vector3(),broad=new T.Sphere(new T.Vector3(),1.61);
   const trace=hitZoneQuery(T),zone={};
-  let epoch=1;
+  let epoch=1,match=null;
   function nearest(ray,limit,mask,radius=0){
-    let hit=(mask&1)?ghouls.nearest(ray,limit,radius):null,best=hit?.distance??limit;
-    const bird=(mask&1)&&!radius?ravens?.nearest(ray,best):null;
+    let hit=!match&&(mask&1)?ghouls.nearest(ray,limit,radius):null,best=hit?.distance??limit;
+    const bird=!match&&(mask&1)&&!radius?ravens?.nearest(ray,best):null;
     if(bird){hit=bird;best=bird.distance;}
-    const animal=(mask&1)&&!radius?wildlife?.nearest(ray,best):null;
+    const animal=!match&&(mask&1)&&!radius?wildlife?.nearest(ray,best):null;
     if(animal){hit=animal;best=animal.distance;}
-    for(const n of namedHumans(T)){
+    for(const n of match?match.opponents.values():namedHumans(T)){
       const actor=n.actor;if(!n.alive||!(actor.layers.mask&mask)||!visibility.seen(actor))continue;
       broad.center.copy(actor.position);broad.center.y+=.77;
       broad.radius=1.61+radius;
@@ -34,6 +34,7 @@ export function combatTargets(T,visibility,ghouls,world,floorAt,onDeath,ravens,o
     const kind=spec.kind,body=kind==='melee'?value:kind==='archive'?spec.impact:kind==='bow'?50:kind==='rifle'?35:kind==='pistol'?34:Math.min(55,Math.max(34,Math.round(value*.61)));
     const factor=kind==='melee'?1.22:kind==='bow'?2.75:kind==='rifle'?2.6:kind==='pistol'?2.45:2.35;
     const amount=Math.round(body*(1+(factor-1)*headShare));
+    if(match)return match.hit(n,amount);
     if(!n.rig?.npcInfo)return ghouls.damage(n,amount,color,at,incoming);
     if(!n.alive)return false;
     n.hp=Math.max(0,n.hp-amount);
@@ -55,6 +56,7 @@ export function combatTargets(T,visibility,ghouls,world,floorAt,onDeath,ravens,o
   }
   function tick(dt,mask){
     epoch++;
+    if(match)return false;
     let changed=false;
     for(const n of namedHumans(T))if(n.reacting){
       const visible=(n.actor.layers.mask&mask)&&visibility.seen(n.actor);
@@ -62,5 +64,5 @@ export function combatTargets(T,visibility,ghouls,world,floorAt,onDeath,ravens,o
     }
     return changed;
   }
-  return {nearest,damage,tick,collapse};
+  return {nearest,damage,tick,collapse,setMatch(room){match=room;}};
 }

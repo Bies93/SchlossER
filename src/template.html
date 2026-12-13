@@ -417,6 +417,36 @@ header{background:#0e191a;border-bottom:1px solid #e8bf7b40;padding-inline:clamp
  body[data-state=ready] #overlay{animation:menu-rise .42s ease-out both}
  @keyframes menu-rise{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}
 }
+/* Private matches use the same menu and fullscreen surface as solo play. */
+#dm-open,#dm-room button.primary,#dm-leave{width:100%;margin-top:10px}
+#dm-open{background:#243734;border:1px solid #d5ba894a;text-align:left;color:#f0d7b1;font-weight:600}
+#dm-open span{float:right;color:#c1cebf;font-weight:400;font-size:12px}
+#dm-open:hover,#dm-room .tool:hover{background:#3a4b41}
+#dm-room [hidden],#dm-room[hidden],body[data-dm] #overlay>:is(.ghoul-option,.weather-select,.actions,.light-switch,.ready-copy,.paused-copy){display:none!important}
+#dm-room label,#dm-invite,#dm-form{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:9px 0;font-size:13px}
+#dm-room input,#dm-room select{width:58%;min-width:0;font:inherit;border:1px solid #9dbbac50;color:#f2e7d2;border-radius:4px;padding:9px;background:#0f1b1b;cursor:text}
+#dm-room select{cursor:pointer}
+#dm-form button,#dm-invite button{flex:1;white-space:nowrap;font-size:12px;min-height:36px}
+#dm-room #dm-link{font-size:12px;cursor:copy}
+#dm-room #dm-join.primary{width:auto;margin:0}
+#dm-room #dm-code:read-only{color:#f4d396;letter-spacing:.08em;font-weight:650;cursor:default}
+#dm-room #dm-number{color:#f3cb8b;letter-spacing:.065em;margin:8px 0 16px}
+#dm-room p:not(.subline){line-height:1.45;font-size:13px}
+#dm-room #dm-status{color:#ffd39e}
+#dm-room small{line-height:1.5}
+.dm-table{display:grid;grid-template-columns:1fr 54px 40px;gap:5px;font-size:13px;align-items:center;padding:7px 0;border-bottom:1px solid #acbaa22a}
+.dm-table b{color:#b1bfba;text-transform:uppercase;letter-spacing:.055em;font-size:9px}
+.dm-table>:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.dm-table>:first-child,#dm-board span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dm-score,#dm-message{display:none;pointer-events:none;position:absolute;z-index:3;font-size:12px;color:#f5eee1;border:1px solid #ebc8823b;
+  background:#101e1dec;box-shadow:0 6px 25px #0003;border-radius:5px;padding:10px 13px}
+body[data-state=playing][data-dm] #dm-score,body[data-state=playing][data-dm] #dm-message:not(:empty){display:block}
+#dm-score{left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));width:min(185px,42vw)}
+#dm-score small{display:block;color:#f0ce99;font-size:10px;letter-spacing:.085em;text-transform:uppercase;margin-bottom:6px}
+#dm-board>div{display:grid;grid-template-columns:1fr auto;gap:6px;line-height:1.6;font-variant-numeric:tabular-nums}
+#dm-message{top:22%;left:50%;transform:translateX(-50%);text-align:center;max-width:84vw;width:max-content;color:#ffddab}
+body[data-state=playing][data-dm] #performance{top:auto;bottom:108px;left:15px}
+@media(max-width:680px){#dm-score{font-size:11px;width:129px;padding:7px 9px}#dm-message{top:32%}}
 </style>
 </head>
 <body data-state="loading">
@@ -518,6 +548,31 @@ header{background:#0e191a;border-bottom:1px solid #e8bf7b40;padding-inline:clamp
       <button type="button" class="primary" id="enter"><span class="ready-copy" id="start-mode">Spiel starten</span><span class="paused-copy">Weiterspielen</span></button>
       <button type="button" class="tool icon" id="full" aria-label="Vollbild umschalten" title="Vollbild umschalten" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
     </div>
+    <button id="dm-open" type="button" class="ready-copy">Deathmatch <span>2 – 4 Spieler   ›</span></button>
+    <section id="dm-room" hidden aria-label="Privates Deathmatch">
+      <h2>Deathmatch</h2>
+      <p class="subline">Gesamte Karte · Jeder gegen jeden</p>
+      <div id="dm-setup">
+        <label>Spielername<input id="dm-name" maxlength="16" autocomplete="nickname" placeholder="Dein Name"></label>
+        <label>Figur<select id="dm-skin"></select></label>
+        <button type="button" class="primary" id="dm-create">Privaten Raum erstellen</button>
+        <form id="dm-form">
+          <input id="dm-code" aria-label="Raumcode oder Link" placeholder="Raumcode oder Link" spellcheck="false" autocomplete="off" maxlength="512">
+          <button type="submit" id="dm-join">Beitreten</button>
+        </form>
+        <small>WebRTC über PeerJS. Teile den Link nur mit Freunden. Bei direkter Verbindung können Mitspieler deine IP-Adresse sehen.</small>
+      </div>
+      <div id="dm-lobby" hidden>
+        <div id="dm-invite"><input id="dm-link" readonly aria-label="Einladungslink"><button type="button" id="dm-copy">Link kopieren</button></div>
+        <small id="dm-number"></small>
+        <div class="dm-table"><b>Spieler</b><b>Punkte</b><b>Tode</b></div>
+        <div id="dm-players"></div>
+        <p id="dm-rule"></p>
+        <button type="button" class="primary" id="dm-play">Karte betreten</button>
+      </div>
+      <p id="dm-status" role="status"></p>
+      <button type="button" class="tool" id="dm-leave">Zurück</button>
+    </section>
     <details id="display-settings" class="menu-group">
       <summary>Grafik &amp; Bildrate</summary>
     <label class="quality-switch">Grafikqualität
@@ -591,6 +646,8 @@ header{background:#0e191a;border-bottom:1px solid #e8bf7b40;padding-inline:clamp
     <article><h2 id="defeat-title">Du bist gefallen</h2><p>Am Schlossplatz geht es weiter. Dein Inventar bleibt bei dir.</p>
       <button type="button" class="primary" id="respawn">Zurück zum Schlossplatz</button></article>
   </section>
+  <aside id="dm-score"><small>Deathmatch · 10</small><div id="dm-board"></div></aside>
+  <div id="dm-message" role="status"></div>
   <div id="combat-hud">
     <svg class="aim-dot" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1v5m0 8v5M1 10h5m8 0h5"/></svg>
     <svg class="hit-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="m5 5 6 6m10 10 6 6M27 5l-6 6M11 21l-6 6"/></svg>

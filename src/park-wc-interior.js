@@ -315,7 +315,7 @@ export function addWcInterior(T,scene,world,quest){
       renderer.setViewport(viewport);renderer.setScissor(clip);renderer.setScissorTest(test);renderer.shadowMap.needsUpdate=shadow;
     }
   }
-  return {seesExit:()=>group.visible&&layers.get('landing').visible,
+  return {matchDoors:doors,seesExit:()=>group.visible&&layers.get('landing').visible,
     prepare:(renderer,source)=>prep??=warm(renderer,source),update,priestAck:()=>priest?.use(),
     attach(id,prop){layers.get(id).add(prop);prop.traverse(o=>o.layers.set(WC_LAYER));},
     target(pos,look){

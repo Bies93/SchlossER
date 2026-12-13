@@ -155,7 +155,7 @@ export function addChapter(T,scene,world,{bench,benchCover,heightAt}){
     }
     return changed||animated||membersMoved;
   }
-  return {mode,visible:()=>room.visible,shadowMoved:()=>shadowMoved,seesExit:()=>progress>.001&&room.visible&&objects.get('stair').visible,isBelow,update,
+  return {matchDoors:[target,gate.control],mode,visible:()=>room.visible,shadowMoved:()=>shadowMoved,seesExit:()=>progress>.001&&room.visible&&objects.get('stair').visible,isBelow,update,
     floor,attach(id,prop){objects.get(id).add(prop);prop.traverse(o=>o.layers.set(CHAPTER_LAYER));},
     prisonerAt(p){
       if(!prisoner.alive()||p.y>deep+.76||chapterCell(p.x,p.z)!=='prison')return null;

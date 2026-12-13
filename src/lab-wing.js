@@ -505,7 +505,7 @@ export function makeLabDeck(T,parent,world,materials,buildChamber){
     if(animate&&dt>0){animate(dt,p,beat);changed=true;}
     return lighting.tick(dt)||changed;
   };
-  return {update,seesExit:()=>deck.visible&&exitVisible,
+  return {doors,update,seesExit:()=>deck.visible&&exitVisible,
     target:(p,look)=>cellDoorTarget(doors,p,look)??staff.target(p,look),talk:staff.talk,visible:()=>deck.visible,prepare(renderer,scene,shaft){
     return preparation??=prewarm(renderer,scene,shaft);
   }};

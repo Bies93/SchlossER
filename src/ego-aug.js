@@ -139,16 +139,22 @@ export function augModel(T,spec,assembly,m){
   const reticle=lens(T,root,spec.sight);
   root.add(pack);
   const ramp=(a,b,t)=>T.MathUtils.smoothstep(t,a,b);
-  return {root,left,handTurn,optic:true,animate(age,{reload:t=-1}={},ads=0){
-    reticle.value=ads;
-    const reach=ramp(.015,.23,t)-ramp(.68,.975,t);
-    const pull=ramp(.23,.44,t)-ramp(.47,.66,t);
-    const swing=Math.sin(Math.PI*reach);
-    this.release=swing+.24*reach;
-    pack.position.set(-.057*pull,-.208*pull,.025*pull);
-    pack.rotation.set(.15*pull,0,-.18*pull);
-    left.set(-.009*reach-.113*swing+pack.position.x-.024*pull,
-      -.053*reach-.084*swing+pack.position.y,.425*reach+pack.position.z-.022*pull);
-    handTurn.set(.13*reach+.15*pull,-.23*reach-.38*swing,-.18*pull+.18*swing);
+  function parts(root,left,handTurn,aim){
+    const pack=root.children.at(-1);
+    return {root,left,handTurn,optic:true,animate(age,{reload:t=-1}={},ads=0){
+      if(aim)aim.value=ads;
+      const reach=ramp(.015,.23,t)-ramp(.68,.975,t);
+      const pull=ramp(.23,.44,t)-ramp(.47,.66,t);
+      const swing=Math.sin(Math.PI*reach);
+      this.release=swing+.24*reach;
+      pack.position.set(-.057*pull,-.208*pull,.025*pull);
+      pack.rotation.set(.15*pull,0,-.18*pull);
+      left.set(-.009*reach-.113*swing+pack.position.x-.024*pull,
+        -.053*reach-.084*swing+pack.position.y,.425*reach+pack.position.z-.022*pull);
+      handTurn.set(.13*reach+.15*pull,-.23*reach-.38*swing,-.18*pull+.18*swing);
+    }};
+  }
+  return {...parts(root,left,handTurn,reticle),replica(){
+    return parts(root.clone(),new T.Vector3(),new T.Euler());
   }};
 }
