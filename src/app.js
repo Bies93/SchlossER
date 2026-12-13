@@ -939,7 +939,12 @@ async function start(){
      if(!hp){input.clear({keepLock:true});touchEquipment.clear();viewmodel.stop();}
      paintHealth();
    },
-   onSound(pos,layer,sound){if(active()&&(activeLayers().mask&(1<<layer)))audio.counterCue(sound,pos);},
+   onSound(opponent,sound,kind){
+     if(!active()||!(activeLayers().mask&(1<<opponent.layer)))return;
+     const pos=opponent.actor.position;
+     if(sound==='shot')audio.matchShot(opponent.slot,kind,pos,opponent.current[6]);
+     else audio.counterCue(sound,pos);
+   },
    refresh,play:enterGame,
    stop(){pause();if(document.pointerLockElement)document.exitPointerLock();leaveFullscreen();}
  });

@@ -27,7 +27,8 @@ export function matchEquipment(T,rig,replica,sound){
   }
   function cue(item,side){
     pending={item,side};
-    sound(item<0?'swing':EQUIPMENT[item].kind==='bow'?'bow-fire':'fire');
+    if(item<0)sound('swing');
+    else sound('shot',EQUIPMENT[item].kind);
   }
   function update(pose,time,dt){
     const item=pose[9],aim=pose[10],reload=pose[11],loaded=pose[12],lower=pose[13],wall=pose[14];

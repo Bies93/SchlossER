@@ -1,4 +1,5 @@
 import {weaponBank} from './weapon-audio.js';
+import {matchSpatialAudio} from './deathmatch-audio.js';
 import {FESTIVAL_PA} from './festival-layout.js';
 // Audio starts on a gesture.
 const sound={
@@ -277,9 +278,9 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
     else{club(0);berg(false);festival(false);stopTrack();stopChoir();stopRadio();stopNpc();stopRaven();}
     return enabled;
   }
-  function sample(id,volume,rate=1,pan=0,wet=0){
+  function sample(id,volume,rate=1,pan=0,wet=0,out=sfx){
     const buffer=weapons.get(id);if(!buffer)return false;
-    const bus=route(sfx,pan,wet),g=gain(bus.node,volume),n=ctx.createBufferSource();
+    const bus=route(out,pan,wet),g=gain(bus.node,volume),n=ctx.createBufferSource();
     n.buffer=buffer;n.playbackRate.value=rate;n.connect(g);
     n.onended=()=>{n.disconnect();g.disconnect();bus.close()};n.start();return true;
   }
@@ -416,6 +417,21 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
       f=metal?1110:soft?107:material==='wood'?204:kind==='bow'?218:415;
     grit(sfx,t,soft?.026:.046,(soft?.088:.141)*vol,soft||material==='wood'?156:575,soft?1230:material==='wood'?2580:4860,{attack:.002,pan,wet:.18,rate:.9+random()*.22});
     tone(sfx,t+.003,f,metal?.121:.052,(metal?.069:.061)*vol,{end:f*.93,attack:.002,pan,wet:.18});
+  }
+  let matchAudio,matchIndex=0;
+  function matchShot(slot,kind,pos,crouch=0){
+    if(!live())return;
+    matchAudio??=matchSpatialAudio(ctx,sfx,verb,listener);
+    const bow=kind==='bow',heavy=kind==='shotgun';
+    const {out,level}=matchAudio.place(slot,pos,crouch,bow);
+    const n=matchIndex++;
+    const id=bow?'bow_fire_0'+(1+n%3):heavy?'shotgun_field':'rifle_field_'+(1+n%2);
+    const rate=(signature[kind]?.[4]??1)*(.97+random()*.06);
+    if(sample(id,level*(heavy?.78:.92),rate,0,0,out))return;
+    // Use the same spatial bus if a remote shot arrives before decoding.
+    const t=ctx.currentTime+.004;
+    grit(out,t,bow?.049:.062,(bow?.50:.74)*level,bow?270:330,bow?3050:6050,{attack:.002,rate});
+    tone(out,t+.003,bow?242:137,.092,(bow?.17:.38)*level,{end:bow?136:63,attack:.002});
   }
   function counterCue(kind,pos){
     if(!live())return;
@@ -579,6 +595,7 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
     }
   }
   function ambience(p){
+    if(matchAudio&&live())matchAudio.update();
     updateChoir();
     updateNpc();
     if(radioAt&&Math.hypot(radioAt.x-p.x,radioAt.z-p.z)>4.8)stopRadio();
@@ -752,7 +769,7 @@ export function makeAudio(listener,musicUrl,choirUrl,orbUrl,clubUrl,prisonerUrl,
   function clubPhase(){
     return danceNode?((danceOffset+ctx.currentTime-danceStart)%danceNode.loopEnd)*128/danceNode.loopEnd:null;
   }
-  return {play,pause,toggle,shot,shotContact,weaponAction,counterCue,questChoke,
+  return {play,pause,toggle,shot,matchShot,shotContact,weaponAction,counterCue,questChoke,
     preloadNpc(...ids){if(ctx)for(const id of ids)if(npcUrls[id])void prepareClip(npcUrls[id]).catch(()=>{});},
     foot,creature,ambience,wildlifeCue,club,clubPhase,berg,festival,
     bergPhase:()=>bergNode&&bergPlaying?ctx.currentTime-bergStart:null,puddleCue,weatherCue,crownCue,hatch,upperReveal,playChoir,choirStatus,playMoosfunk,playChapel,

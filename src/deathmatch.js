@@ -156,9 +156,9 @@ export function deathmatch(T,{scene,player,camera,world,floorAt,doors,conditions
       const key=p.slot+':'+p.skin;
       if(!pool.has(key)){
         const rig=createHuman(T,p.skin,{replica:true});
-        const gear=matchEquipment(T,rig,viewmodel.replica,sound=>{
+        const gear=matchEquipment(T,rig,viewmodel.replica,(sound,kind)=>{
           const active=opponents.get(p.slot);
-          if(active?.alive)onSound(rig.actor.position,active.layer,sound);
+          if(active?.alive)onSound(active,sound,kind);
         });
         pool.set(key,{rig,gear});
       }
