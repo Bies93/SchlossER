@@ -13,6 +13,25 @@ export function addPlazaMarcel(T,scene,world,floorAt){
   npcInfo.shadow=contactShadow(T,scene,x,floor+.009,z,.84,.67);
   world.circle(x,z,.225,p=>rig.atStation()&&!npcInfo.questBusy&&Math.abs(floor-p.y)<1.28&&
     Math.hypot(actor.position.x-x,actor.position.z-z)<.18);
+  const braidRoot=dressMarcel(T,rig);
+  let t=1.2,acc=0,speech=0,listening=false,look=0;
+  npcInfo.speak=(d=1.9)=>{speech=d;};
+  npcInfo.listen=on=>{listening=on;};
+  rig.pose(t,0,0,0,0,0,2.8);
+  return {rig,update(dt,p,surface){
+    if(!surface||!rig.controllable()||Math.hypot(p.x-x,p.z-z)>16)return false;
+    acc+=dt;if(acc<1/28)return false;
+    const s=acc;acc=0;t+=s;speech=Math.max(0,speech-s);
+    const off=Math.atan2(p.x-x,p.z-z)-actor.rotation.y;
+    const wanted=listening||speech>0?Math.max(-.65,Math.min(.65,Math.atan2(Math.sin(off),Math.cos(off)))):0;
+    look+=(wanted-look)*Math.min(1,s*5.8);
+    rig.pose(t,0,0,0,0,0,2.8,speech>0?.24+.28*Math.abs(Math.sin(t*14.7)):0,look);
+    braidRoot.rotation.x=.026*Math.sin(t*2.14);braidRoot.rotation.z=.021*Math.sin(t*1.72);
+    return true;
+  }};
+}
+
+export function dressMarcel(T,rig){
   const vec=(...p)=>new T.Vector3(...p);
   const mat=(color,roughness=.86,extra={})=>new T.MeshStandardMaterial({color,roughness,...extra});
   function add(holder,geometry,material,p,name){
@@ -68,19 +87,5 @@ export function addPlazaMarcel(T,scene,world,floorAt){
   add(chest,new T.TubeGeometry(new T.CatmullRomCurve3(trim),25,.0028,6,false),edge,vec(0,0,0),'Marcel · Riemenlitze');
   add(chest,new T.TorusGeometry(.024,.0035,8,24),metal,clothPoint(.024,spine.y-.050,.023),'Marcel · Kupferanhänger');
 
-  let t=1.2,acc=0,speech=0,listening=false,look=0;
-  npcInfo.speak=(d=1.9)=>{speech=d;};
-  npcInfo.listen=on=>{listening=on;};
-  rig.pose(t,0,0,0,0,0,2.8);
-  return {rig,update(dt,p,surface){
-    if(!surface||!rig.controllable()||Math.hypot(p.x-x,p.z-z)>16)return false;
-    acc+=dt;if(acc<1/28)return false;
-    const s=acc;acc=0;t+=s;speech=Math.max(0,speech-s);
-    const off=Math.atan2(p.x-x,p.z-z)-actor.rotation.y;
-    const wanted=listening||speech>0?Math.max(-.65,Math.min(.65,Math.atan2(Math.sin(off),Math.cos(off)))):0;
-    look+=(wanted-look)*Math.min(1,s*5.8);
-    rig.pose(t,0,0,0,0,0,2.8,speech>0?.24+.28*Math.abs(Math.sin(t*14.7)):0,look);
-    braidRoot.rotation.x=.026*Math.sin(t*2.14);braidRoot.rotation.z=.021*Math.sin(t*1.72);
-    return true;
-  }};
+  return braidRoot;
 }

@@ -6,6 +6,10 @@ import {ghoulCostumes} from '../src/ghoul-costume.js';
 import {ghoulSwing} from '../src/ghoul-round.js';
 import {survivalEnemy} from '../src/ghoul-survival.js';
 import {boxingClock} from '../src/npc-boxing.js';
+import {NPCS} from '../src/npc-lines.js';
+import {greyHair} from '../src/grey-effects.js';
+import {standOutfits} from '../src/plaza-info-outfits.js';
+import {dressMarcel} from '../src/plaza-marcel.js';
 import {moonlight} from '../src/climate.js';
 
 const $=id=>document.getElementById(id);
@@ -29,6 +33,21 @@ async function start(){
   const ring=new T.Mesh(new T.RingGeometry(1.015,1.021,120),new T.MeshBasicMaterial({color:0x84775f}));
   ring.rotation.x=-Math.PI*.5;ring.position.y=.002;scene.add(ring);
   const dress=ghoulCostumes(T),units=new Map(),mode=$('motion'),choice=$('character');
+  const stand=standOutfits(T),dressUpdates=new Map(),detail=$('detail');
+  const people=choice.querySelector('optgroup[label="Menschen"]');
+  for(const [id,person] of Object.entries(NPCS).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de')))
+    people.append(new Option(person.name,id));
+  choice.value='niklas';mode.value='portrait';detail.value='head';
+  function human(id){
+    const rig=createHuman(T,id);
+    if(id==='grey')dressUpdates.set(rig,greyHair(T,rig));
+    if(id.startsWith('info'))dressUpdates.set(rig,stand(rig,['infoHeide','infoLuisa','infoGrete'].indexOf(id)));
+    if(id==='marcel'){
+      const braid=dressMarcel(T,rig);
+      dressUpdates.set(rig,t=>{braid.rotation.x=.026*Math.sin(t*2.14);braid.rotation.z=.021*Math.sin(t*1.72);});
+    }
+    return rig;
+  }
   const route=(z,out)=>{out.x=0;out.z=z-distance;out.yaw=0;};
   let unit,time=0,previous=0,distance=0,angle=-.36,tilt=.085,zoom=1,monster,kind,paused=false,clock;
   let dirty=true;
@@ -50,14 +69,16 @@ async function start(){
     const id=choice.value;
     if(unit)scene.remove(unit.actor);
     monster=id.startsWith('g-');
-    if(!units.has(id))units.set(id,monster?dress(Number(id.slice(2))):createHuman(T,id));
+    if(!units.has(id))units.set(id,monster?dress(Number(id.slice(2))):human(id));
     unit=units.get(id);unit.shadow(true);scene.add(unit.actor);
     kind=['walker','runner','brute','walker'][Number(id.slice(2))];
     unit.actor.scale.setScalar(kind==='brute'?1.12:kind==='runner'?.94:1);
     unit.actor.position.set(0,unit.groundedY(0),0);
-    for(const option of mode.options)option.disabled=monster&&['walk','run'].includes(option.value);
+    for(const option of mode.options)option.disabled=monster&&['walk','run','portrait'].includes(option.value);
     if(mode.selectedOptions[0].disabled)mode.value='chase';
     $('kind').textContent=monster?({walker:'Schleicher',brute:'Koloss',runner:'Läufer'})[kind]:'Schlossbewohner';
+    detail.options[2].disabled=monster;
+    if(monster&&detail.value==='hand')detail.value='head';
     time=distance=0;clock=boxingClock();clock.start();
   }
   function pose(dt){
@@ -67,6 +88,8 @@ async function start(){
       distance+=dt*stats.speed;
       unit.pose(t,distance/unit.strideLength(kind),attack?.03:1,attack?ghoulSwing(phase,stats.windup):0,
         0,0,1.37,0,0,0,kind,Math.floor(t/1.48)%2?1:-1,0,attack?1:.42);
+    }else if(mode.value==='portrait'){
+      unit.pose(t,0,0,0,0,0,.4);
     }else if(attack){
       clock.tick(dt,()=>{});if(clock.mode==='guard')clock.start();
       unit.boxPose(t,0,0,1,clock.side,clock.extension());
@@ -85,9 +108,13 @@ async function start(){
     dirty=false;
     const dt=previous?Math.min(.066,(now-previous)/1000):0;previous=now;
     pose(paused?0:dt*($('slow').checked?.28:1));
-    const head=$('detail').checked;
-    if(head)unit.joint('head').getWorldPosition(point);else point.set(0,1.02,0);
-    offset.setFromSphericalCoords((head?.9:3.72)*zoom*Math.max(1,.70/eye.aspect),Math.PI*.5-tilt,angle);
+    dressUpdates.get(unit)?.(time,.3);
+    const head=detail.value==='head',hand=detail.value==='hand';
+    if(hand)unit.joint('middle_01_l').getWorldPosition(point);
+    else if(head)unit.joint('head').getWorldPosition(point);
+    else point.set(0,1.02,0);
+    const distanceToModel=hand?.47:head?(monster?.9:.69):3.72;
+    offset.setFromSphericalCoords(distanceToModel*zoom*Math.max(1,.70/eye.aspect),Math.PI*.5-tilt,angle+(hand?1.57:0));
     eye.position.copy(point).add(offset);eye.lookAt(point);r.render(scene,eye);
     if(!document.body.dataset.finished)document.body.dataset.finished='true';
   }

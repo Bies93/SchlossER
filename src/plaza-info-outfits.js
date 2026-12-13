@@ -1,3 +1,4 @@
+import {hairSheen} from './human-hair.js';
 import {scalpFitter} from './scalp-fit.js';
 import {randomSource} from './surface-detail.js';
 import {bindInfoMesh,dressInfoWardrobe} from './plaza-info-clothes.js';
@@ -18,7 +19,7 @@ function strands(T){
     const i=(y*w+x)*4;data[i]=data[i+1]=data[i+2]=d;data[i+3]=255;
   }
   const map=new T.DataTexture(data,w,h);map.wrapS=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;
-  map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;map.generateMipmaps=true;map.anisotropy=4;map.needsUpdate=true;
+  map.repeat.x=3;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;map.generateMipmaps=true;map.anisotropy=4;map.needsUpdate=true;
   return map;
 }
 
@@ -76,8 +77,8 @@ export function standOutfits(T){
     }
     // Front lengths wrap down over the shoulder and blend toward the torso,
     // so they stay on the garment as the NPC turns to talk to the player.
-    function lock(points,width,seed,tied=false){
-      const n=22,s=14,start=vertices.length/3,curve=new T.CatmullRomCurve3(points);
+    function lock(points,width,seed,tied=false,shade=1){
+      const n=width<.01?17:22,s=width<.01?5:12,start=vertices.length/3,curve=new T.CatmullRomCurve3(points);
       const along=new T.Vector3(),tangent=new T.Vector3(),c=new T.Vector3(),q=new T.Vector3(),out=new T.Vector3();
       for(let j=0;j<=n;j++){
         const t=j/n;curve.getPoint(t,c);curve.getTangent(t,along);
@@ -86,7 +87,7 @@ export function standOutfits(T){
         for(let i=0;i<=s;i++){
           const u=i/s,a=u*tau,phase=1+.078*Math.sin(a*5+t*7+seed);
           q.copy(c).addScaledVector(tangent,w*Math.cos(a)*phase).addScaledVector(out,w*.49*Math.sin(a)*phase);
-          vert(q,u*.34+seed*.137,t,.86+.11*Math.sin(a*5-t*3),t*t,tied?.32*t:sm(t,.13,.88)*.94,
+          vert(q,u*.34+seed*.137,t,shade*(.86+.11*Math.sin(a*5-t*3)),t*t,tied?.32*t:sm(t,.13,.88)*.94,
             tied?.26*sm(t,.49,1):.93*sm(t,.20,.69));
           if(j<n&&i<s){const a=start+j*(s+1)+i,b=a+s+1;indices.push(a,b,a+1,b,b+1,a+1);}
         }
@@ -96,9 +97,24 @@ export function standOutfits(T){
     if(!tied){
       for(const side of [-1,1]){
         const short=part===1,lag=side===1?.017:0;
-        lock([V(side*.068,.027,.057),V(side*.086,-.084,.074),V(side*.111,-.161,.107),
+        const line=[V(side*.068,.027,.057),V(side*.086,-.084,.074),V(side*.111,-.161,.107),
           V(side*(short?.134:.121),-.225,.147),V(side*(short?.108:.115),(short?-.270:-.350)+lag,short?.161:.182),
-          V(side*(short?(side===1?.096:.074):.136),(short?-.287:-.375)+lag,short?(side===1?.156:.145):.168)],short?.036:.039,1.25+side);
+          V(side*(short?(side===1?.096:.074):.136),(short?-.287:-.375)+lag,short?(side===1?.156:.145):.168)];
+        const width=short?.022:.025;
+        lock(line,width,1.25+side);
+        // Smaller, staggered locks cross the main length and separate below
+        // the collarbone. All strands interpolate between the same two bones.
+        for(let i=0;i<8;i++){
+          const phase=i*2.4+side,across=(i/7-.5)*1.84;
+          const path=line.map((v,j)=>{
+            const t=j/(line.length-1),p=v.clone();
+            p.x+=side*(across*width+.007*Math.sin(phase+t*8.6))*sm(t,0,.4);
+            p.z+=(width*(.49-.31*across*across)+.004*Math.sin(phase+9*t))*sm(t,0,.36);
+            p.y+=t*t*(.011+.028*Math.sin(phase));
+            return p;
+          });
+          lock(path,i%3===0?.0021:.0057,phase,false,.78+.35*Math.abs(Math.sin(phase)));
+        }
       }
     }else lock([V(.014,-.063,-.046),V(.003,-.105,-.081),V(-.012,-.163,-.102),V(-.033,-.220,-.111)],.029,.57,true);
     const geom=new T.BufferGeometry(),attr=(a,n)=>new T.Float32BufferAttribute(a,n);
@@ -119,6 +135,7 @@ export function standOutfits(T){
            transformed.x+=strandFlex*.010*sin(standBreeze*2.8+position.y*7.0);
            transformed.z+=strandFlex*.009*cos(standBreeze*2.2+position.x*15.0);`);
     };
+    hairSheen(mat);
     bindInfoMesh(T,garment,geom,mat,joints,weights,o.name);
     if(tied){
       const mount=rig.costumeMount('head');

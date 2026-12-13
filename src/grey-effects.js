@@ -1,3 +1,4 @@
+import {hairSheen} from './human-hair.js';
 import {randomSource} from './surface-detail.js';
 import {weaponSwatch} from './weapon-finishes.js';
 import {scalpFitter} from './scalp-fit.js';
@@ -123,6 +124,7 @@ export function greyHair(T,rig){
   g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   g.setAttribute('hairTip',new T.Float32BufferAttribute(tip,1));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   g.setIndex(order);g.computeVertexNormals();
+  hairSheen(mat);
   const hair=mesh(T,head,g,mat);hair.name='Grey · durchgehendes silbergraues Haar';
   return (t,amount)=>{time.value=t;sway.value=amount;};
 }

@@ -14,7 +14,7 @@ export function cellarWardrobe(id){
   return `{
     float y=castP.y,x=castP.x,z=castP.z,ax=abs(x);
     float detail=1.-smoothstep(.001,.012,castD);
-    float upper=smoothstep(.909,1.005,y);
+    float upper=panel.x;
     float front=smoothstep(.029,.086,z)*(1.-smoothstep(.162,.207,ax));
     float ledge=1.-smoothstep(.002,.006,abs(y-.968));
     float crease=sin(y*96.+x*14.+sin(26.*x))*.056+cos(y*71.+z*15.)*.036;

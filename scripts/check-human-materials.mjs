@@ -16,6 +16,16 @@ const {scene}=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.
 installHumans(T,scene);
 
 let checked=0;
+const portraits=new Set(),tiles=new Set();
+function checkSkinning(mesh,id){
+  const g=mesh.geometry,{position,normal,skinIndex,skinWeight}=g.attributes;
+  for(let i=0;i<position.count;i++){
+    const total=skinWeight.getX(i)+skinWeight.getY(i)+skinWeight.getZ(i)+skinWeight.getW(i);
+    if(!(Math.abs(1-total)<.002))assert.fail(id+' ungültige Gewichte');
+    for(let k=0;k<4;k++)if(!mesh.skeleton.bones[skinIndex.getComponent(i,k)])assert.fail(id+' ungültiger Knochen');
+  }
+  assert.ok(position.array.every(Number.isFinite)&&normal.array.every(Number.isFinite),id);
+}
 for(const id of ['base','ghoulA','ghoulB','ghoulC',...Object.keys(NPCS)]){
   const rig=createHuman(T,id),{actor,costumeScalp}=rig,cloth=[],hair=[];
   actor.traverse(o=>{
@@ -26,6 +36,29 @@ for(const id of ['base','ghoulA','ghoulB','ghoulC',...Object.keys(NPCS)]){
       'Shader für '+id+' · '+material.name+' kann nicht erzeugt werden');
     if(/^Cloth/.test(material.name))cloth.push(shader.fragmentShader);
     if(/^Hair/.test(material.name))hair.push(o);
+    const g=o.geometry;
+    if(id.startsWith('ghoul')){
+      assert.ok(!g.attributes.handDetail&&!g.attributes.cut&&!g.attributes.cutEdge);
+    }else if(/^Skin/.test(material.name)){
+      const detail=g.attributes.handDetail;
+      assert.equal(detail.count,g.attributes.position.count);
+      const nails=new Set();
+      for(let i=0;i<detail.count;i++)if(detail.getZ(i)>.35){
+        nails.add(o.skeleton.bones[g.attributes.skinIndex.getX(i)].userData.name);
+      }
+      assert.equal(nails.size,10,'Nagelbetten aller Finger von '+id);
+      assert.ok(g.morphTargetsRelative&&g.morphAttributes.position.length>=4);
+      assert.ok(shader.uniforms.features&&shader.fragmentShader.includes('beardMask'));
+      tiles.add(shader.uniforms.portraitTile.value);portraits.add(g);checkSkinning(o,id);
+    }else if(/^Cloth/.test(material.name)){
+      assert.equal(g.attributes.cut.count,g.attributes.position.count);
+      assert.ok(shader.fragmentShader.includes('edgeCavity'));
+      tiles.add(shader.uniforms.portraitTile.value);
+    }else if(/^Eye/.test(material.name)){
+      assert.ok(shader.uniforms.irisColor&&shader.fragmentShader.includes('corneaP'));
+    }else if((o.visible&&/^Hair/.test(material.name))||/^(Apron|LabCoatCotton)/.test(material.name)){
+      checkSkinning(o,id);
+    }
     checked++;
   });
   if(id==='guestJona')assert.ok(cloth.some(s=>s.includes('float seamPhase=')));
@@ -37,7 +70,7 @@ for(const id of ['base','ghoulA','ghoulB','ghoulC',...Object.keys(NPCS)]){
     assert.ok(cloth.some(s=>s.includes('float placket=')&&s.includes('vec3 pants=')),'Bies trägt Hemd und Hose mit separaten dunklen Stoffen');
     assert.ok(hair.some(o=>o.visible&&o.material.customProgramCacheKey().includes('labPatient')),'Bies hat den eigenen Blondton');
   }
-  if(id==='clubNiko')assert.ok(hair.some(o=>o.visible),'Nikos geteilter GLB-Haarschnitt bleibt unverändert');
+  if(id==='clubNiko')assert.ok(hair.some(o=>o.visible),'Niko hat eine sichtbare Frisur');
   if(id==='niklas'){
     const path=(d,out)=>{out.x=0;out.z=d;out.yaw=0;},idle=()=>rig.walk(.7,0,path,0,0,1);
     const hands=['hand_l','hand_r','thumb_01_l','thumb_01_r'].map(n=>rig.joint(n));
@@ -52,5 +85,7 @@ for(const id of ['base','ghoulA','ghoulB','ghoulC',...Object.keys(NPCS)]){
     hands.forEach((b,i)=>assert.ok(b.quaternion.angleTo(baseline[i])<1e-5,'Patrouille setzt Handgelenk und Daumen zurück'));
   }
 }
+assert.equal(portraits.size,1+Object.keys(NPCS).length);
+assert.equal(tiles.size,1,'Der gesamte menschliche Cast teilt sich die Detailtextur');
 assert.ok(checked>100);
 console.log(checked+' NPC-Materialien erzeugt: Outfits und Niklas’ Griff-/Patrouillenwechsel geprüft.');

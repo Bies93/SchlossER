@@ -1,3 +1,6 @@
+import {fitClothes} from './human-tailor.js';
+import {sculptFace} from './human-sculpt.js';
+import {haircut,hairMaterial} from './human-hair.js';
 import {cellarWardrobe} from './cellar-wardrobe.js';
 import {portraitFinish} from './portrait.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
@@ -13,7 +16,7 @@ export function installHumans(T,asset){
   for(const [id,info] of Object.entries(NPCS))if(info.template&&models.has(info.template))models.set(id,models.get(info.template));
   for(const id of ['base','ghoulA','ghoulB','ghoulC',...Object.keys(NPCS)])
     if(!models.has(id))throw Error('Human template missing: '+id);
-  libraries.set(T,{models,materials:new Map(),present:[]});
+  libraries.set(T,{models,materials:new Map(),cuts:new Map(),heads:new Map(),present:[]});
 }
 export const humansAvailable=T=>libraries.has(T);
 export const namedHumans=T=>libraries.get(T)?.present??[];
@@ -25,7 +28,7 @@ const wear={
   infoGrete:{palette:[0x25272b,0xa8a39d,0xb3afaa],hair:0xaf9d7d,haircut:true,size:.948,weather:.12},
   marcel:{palette:[0x524737,0x628275,0xc69354],hair:0x563a2c,weather:.14},
   grey:{bulk:.29,weather:.14,shoe:0x726963},
-  festZwanni:{palette:[0x454757,0x4c7c77,0xdfc285],hair:0x412e27,weather:.15,bulk:.47,mess:.47},
+  festZwanni:{palette:[0x454757,0x4c7c77,0xdfc285],hair:0x412e27,weather:.15,bulk:.47},
   festAnni:{palette:[0x534752,0xbc7773,0xd1ac89],hair:0x715443,weather:.13,bulk:.14},
   festKalle:{palette:[0x283442,0x346159,0xd1a881],hair:0x624337,weather:.11,bulk:.21},
   festRudi:{palette:[0x51483d,0x7b89ac,0xc7af8b],hair:0x8e714f,weather:.18,bulk:.34},
@@ -80,7 +83,8 @@ const wear={
   chapterMatthias:{palette:[0x332d26,0x535844,0xba985f],hair:0x735742,weather:.19},
   chapterKonrad:{palette:[0x282b30,0x2b414c,0xba8e54],hair:0x574d48,weather:.27},
 };
-function personalize(T,lib,id,base,eyeY){
+function personalize(T,lib,id,base,eye){
+  const eyeY=eye.y;
   const key=id+':'+base.uuid;if(lib.materials.has(key))return lib.materials.get(key);
   const m=base.clone(),p=wear[id]??{},skin=/^Skin/.test(m.name),hair=/^Hair/.test(m.name),brow=/^Brow/.test(m.name),cloth=/^Cloth/.test(m.name),
     field=id==='hubert'&&/^(?:Cloth|Shoes|Pocket|Field|LinenBand|Helmet)/.test(m.name),
@@ -92,6 +96,9 @@ function personalize(T,lib,id,base,eyeY){
     grey=id==='grey',bies=id==='labPatient'&&cloth,
     visitorPalette=cloth&&!team?p.palette:null,vec=hex=>new T.Color(hex).toArray().map(x=>x.toFixed(4)).join(',');
   const visitorColors=visitorPalette?.map(vec);
+  if(hair&&!p.decay){
+    hairMaterial(T,id,m,p.hair);lib.materials.set(key,m);return m;
+  }
   if(skin&&p.skin)m.color.multiply(new T.Color(p.skin));
   if(p.cloth&&cloth)m.color.multiply(new T.Color(p.cloth));
   if(p.hair&&(hair||brow))m.color.multiply(new T.Color(p.hair));
@@ -121,10 +128,11 @@ function personalize(T,lib,id,base,eyeY){
         float castD=max(length(dFdx(castP)),length(dFdy(castP)));
         float castFine=(castNoise(castP*${skin?'545.':'360.'})-.5)*(1.-smoothstep(.001,.010,castD));
         float castDirt=smoothstep(.38,.75,castNoise(castP*vec3(21.,17.,24.))*.63+castNoise(castP*vec3(72.,52.,89.))*.37)*${(p.weather??0).toFixed(3)};
+        {
         ${grey&&cloth?`
           float u=abs(castP.x),h=castP.y;
           float sleeve=smoothstep(.304,.316,u)*smoothstep(1.03,1.18,h);
-          float top=smoothstep(.91,1.007,h);
+          float top=panel.x;
           float fibers=1.+(castNoise(castP*vec3(112.,196.,82.))-.5)*.10;
           float band=(1.-smoothstep(.003,.012,abs(h-.993)))+
             (1.-smoothstep(.004,.012,abs(u-.299)))*step(1.15,h);
@@ -177,12 +185,12 @@ function personalize(T,lib,id,base,eyeY){
         `:''}
         ${staff?`
           float labShade=dot(diffuseColor.rgb,vec3(.213,.715,.072));
-          float labTop=smoothstep(.86,1.04,castP.y);
+          float labTop=panel.x;
           diffuseColor.rgb=mix(vec3(${id==='labHedwig'?'.077,.059,.056':'.053,.070,.072'}),
             vec3(${id==='labAuer'?'.58,.61,.56':id==='labHedwig'?'.18,.091,.094':'.33,.37,.29'}),labTop)*(.55+labShade*.96);
         `:''}
         ${visitorColors?`
-          float seamPhase=smoothstep(.83,1.04,castP.y);
+          float seamPhase=panel.x;
           float shade=dot(diffuseColor.rgb,vec3(.213,.715,.072));
           float rib=.5+.5*sin(castP.y*${id==='guestJona'?'105.':'196.'}+sin(castP.x*61.)*.31);
           float plaid=smoothstep(.53,.72,rib)*(.5+.5*sin(castP.x*91.+castP.z*39.));
@@ -203,7 +211,7 @@ function personalize(T,lib,id,base,eyeY){
         `:''}
         ${bies?`
           float height=castP.y,ax=abs(castP.x);
-          float top=smoothstep(.89,1.073,height);
+          float top=panel.x;
           float fold=castNoise(castP*vec3(57.,27.,34.));
           float fiberX=sin(castP.x*1360.+castP.z*510.);
           float fiberY=sin(height*1270.+castP.x*120.);
@@ -219,7 +227,7 @@ function personalize(T,lib,id,base,eyeY){
         ${cloth?cellarWardrobe(id):''}
         ${team?`
           float yy=castP.y, xx=abs(castP.x);
-          float jersey=max(smoothstep(.86,1.008,yy),smoothstep(.195,.225,xx)*smoothstep(.86,.99,yy));
+          float jersey=panel.x;
           float shade=clamp(dot(diffuseColor.rgb,vec3(.213,.715,.072)),.10,.72);
           float cotton=1.+(castNoise(castP*vec3(57.,67.,48.))-.5)*.14;
           vec3 pants=vec3(${vec(p.palette[0])})*(.82+.51*shade);
@@ -243,7 +251,6 @@ function personalize(T,lib,id,base,eyeY){
             float collar=1.-smoothstep(.002,.009,abs(yy-(1.445+xx*.213)));
             vec3 tee=vec3(.42,.416,.39)*(.91+.09*shade)*cotton*(1.-.22*collar);
             top=mix(outer,tee,insert);
-            jersey=smoothstep(.920,.983,yy);
           `:''}
           float seamDist=abs(xx-(.145+.015*sin(yy*27.)));
           float clothDetail=1.-smoothstep(.002,.012,castD);
@@ -290,8 +297,7 @@ function personalize(T,lib,id,base,eyeY){
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.398,.395,.369)*(1.-hem*.24),collarCloth);
         `:''}
         ${bonsShirt?`
-          float bonsUpper=max(smoothstep(.91,1.04,castP.y),
-            smoothstep(.178,.234,abs(castP.x))*smoothstep(.72,.86,castP.y));
+          float bonsUpper=panel.x;
           float checkX=cos((castP.x+abs(castP.z)*.39)*196.),checkY=cos((castP.y+sin(castP.x*12.)*.009)*198.);
           float feather=max(.13,1.-smoothstep(.001,.016,castD));
           vec3 garnet=vec3(.38,.038,.035),chalk=vec3(.82,.76,.65),weave=vec3(.65,.28,.24);
@@ -327,7 +333,7 @@ function personalize(T,lib,id,base,eyeY){
           float deposit=smoothstep(.48,.91,wet+.22*(1.-smoothstep(.16,1.05,castP.y)));
           float fiber=(sin(castP.y*2460.)*sin(castP.x*1950.+castP.z*1430.))*(1.-smoothstep(.0008,.004,castD));
           diffuseColor.rgb*=1.+fiber*.082+(fray-.5)*.18*(1.-smoothstep(.001,.009,castD));
-          diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.35,.29,.22),deposit*.60);
+          diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.35,.29,.22),deposit*${field?'.60':'.28'});
           ${m.name.startsWith('Helmet')?`float chips=smoothstep(.83,.94,castNoise(castP*vec3(263.,197.,281.)));
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.19,.108,.064),chips*.38);`:''}
         `:''}
@@ -345,6 +351,7 @@ function personalize(T,lib,id,base,eyeY){
           ${id==='ghoulC'?`diffuseColor.rgb=max(diffuseColor.rgb,vec3(.12,.133,.103)*(.69+.47*castMottle)+castTone*.24);`:''}
           diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.42,.38,.42),max(castSocket*.63,max(castPits*.84,castScar*.90)));
         `:''}
+        }
         diffuseColor.rgb*= (1.+castFine*.115)*mix(vec3(1.),vec3(${skin?'.43,.39,.40':'.48,.45,.37'}),castDirt*.66);
       `);
       if(field)sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
@@ -357,7 +364,7 @@ function personalize(T,lib,id,base,eyeY){
       `);
     };
   }
-  portraitFinish(T,m,id,eyeY,p.decay);
+  portraitFinish(T,m,id,eye,p.decay,p.hair);
   lib.materials.set(key,m);return m;
 }
 
@@ -394,24 +401,6 @@ export function createHuman(T,id='base'){
           }
           g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();o.geometry=g;
         }
-        if(style?.mess&&/^Hair/.test(type)){
-          // Tussle the existing hair cards together in bind space, so there
-          // are no new meshes/materials to draw on any of the four heads.
-          const g=o.geometry.clone(),p=g.attributes.position,sm=T.MathUtils.smoothstep;
-          g.computeBoundingBox();
-          const {min,max}=g.boundingBox,cx=(min.x+max.x)*.5,cz=(min.z+max.z)*.5,band=max.y-min.y;
-          for(let i=0;i<p.count;i++){
-            const x=p.getX(i),y=p.getY(i),z=p.getZ(i),u=x-cx,v=z-cz;
-            const a=Math.atan2(v,u),tuft=Math.sin(a*7+z*25)*.55+Math.sin(a*11+x*30)*.45;
-            const r=style.mess*sm(y,min.y+band*.21,min.y+band*.78);
-            // Keep the rooted layer over the scalp. Broaden the crown instead
-            // of stretching it into the former high quiff.
-            p.setXYZ(i,cx+u*(1+r*(.20+.075*tuft))+.005*r*Math.sin(a*3),
-              y+r*(.017+.008*tuft),
-              cz+v*(1+r*(.17+.083*tuft))+.003*r*Math.cos(a*4));
-          }
-          g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();o.geometry=g;
-        }
       }
       o.castShadow=false;o.receiveShadow=true;
       o.boundingSphere=new T.Sphere(V(0,.96,0),1.31);
@@ -425,7 +414,20 @@ export function createHuman(T,id='base'){
   const rest=new Map(),bodyInv=body.matrixWorld.clone().invert(),bodyRestQ=body.getWorldQuaternion(Q()).invert();
   for(const [n,b] of bones)rest.set(n,{q:b.quaternion.clone(),p:b.position.clone(),
     axis:b.getWorldQuaternion(Q()).premultiply(bodyRestQ),at:b.getWorldPosition(V()).applyMatrix4(bodyInv)});
-  for(const m of meshes)m.material=personalize(T,lib,id,m.material,rest.get('eye_l')?.at.y??1.67);
+  if(!style?.decay){
+    const skin=meshes.find(m=>/^Skin/.test(m.material.name));
+    const hair=meshes.find(m=>/^Hair/.test(m.material.name));
+    const seed=[...id].reduce((a,c)=>(a*31+c.charCodeAt(0))%65521,23);
+    if(hair){
+      if(!lib.cuts.has(id))lib.cuts.set(id,haircut(T,id,seed,skin,hair,rest,bones));
+      hair.geometry=lib.cuts.get(id);
+    }
+    if(!lib.heads.has(id))lib.heads.set(id,sculptFace(T,skin,rest,bones,seed,hair?.geometry.userData.hairline));
+    skin.geometry=lib.heads.get(id);
+    for(const m of meshes)m.geometry=fitClothes(T,m,rest);
+    if(costumeScalp)costumeScalp=skin.geometry;
+  }
+  for(const m of meshes)m.material=personalize(T,lib,id,m.material,rest.get('eye_l').at);
   const e=new T.Euler(0,0,0,'YXZ'),q=Q(),inv=Q(),pq=Q(),worldInverse=new T.Matrix4(),A=V(),D=V(),P=V(),J=V(),goal=V(),
     start=V(),dir=V(),elbow=V(),end=V();
   const matrixP=V(),matrixScale=V(),bodyQ=Q();

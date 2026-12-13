@@ -1,3 +1,4 @@
+import {detailTile} from './human-detail.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const rad=Math.PI*2,styles=['Heidi · weinrotes Kleid','Luisa · Rippstrick und Jeans','Greta · offene Strickjacke'];
@@ -18,9 +19,10 @@ function material(T,part,extra='body'){
   m.name=styles[part]+' · '+extra;
   m.customProgramCacheKey=()=>'vorplatz-kleidung-v2:'+part+':'+extra;
   m.onBeforeCompile=sh=>{
+    (sh.uniforms??={}).clothDetail={value:detailTile(T)};
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 fitP;')
       .replace('#include <begin_vertex>','#include <begin_vertex>\nfitP=position;');
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 fitP;')
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 fitP; uniform sampler2D clothDetail;')
       .replace('#include <color_fragment>',`#include <color_fragment>
         float px=abs(fitP.x), yy=fitP.y, zz=fitP.z;
         float pixel=max(length(dFdx(fitP)),length(dFdy(fitP)));
@@ -59,7 +61,11 @@ function material(T,part,extra='body'){
           vec3 pants=vec3(.023,.026,.031)*(.8+.21*folds+.09*fiber);
           tone=mix(pants,mix(wool+vec3(.059,.050,.038)*piping,tshirt,opening),body);
         `}
-        diffuseColor.rgb*=tone;
+        vec2 weaveUV=(fitP.xy+fitP.z*vec2(.59,-.34))*4.7;
+        float twill=texture2D(clothDetail,weaveUV).g-.50;
+        diffuseColor.rgb*=tone*(1.+.27*twill);
+      `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        normal=normalize(normal-vec3(dFdx(twill),dFdy(twill),0.)*.095);
       `);
   };
   return m;

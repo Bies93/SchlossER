@@ -1,11 +1,18 @@
+import {textiles,shoemaker} from './human-tailor.js';
+import {cornea,brows,complexion} from './human-detail.js';
 // Bind-space masks follow the skinned mesh and facial morphs. The same
 // shader is shared by all portraits with the same base finish.
-export function portraitFinish(T,material,id,eyeY,aged){
+export function portraitFinish(T,material,id,origin,aged,dye){
+  const seed=[...id].reduce((a,c)=>(a*31+c.charCodeAt(0))%65521,23);
+  const eyeY=origin.y;
   const skin=/^Skin/.test(material.name),cloth=/^Cloth/.test(material.name);
   const hair=/^Hair/.test(material.name),eye=/^Eye/.test(material.name);
-  if(!skin&&!cloth&&!hair&&!eye)return;
+  if(!aged&&/^Brow/.test(material.name))return brows(T,material,id,dye);
+  const outer=/^(Apron|LabCoat|RitualCloth|RitualStole|FieldOuterWool|FieldPatch|FieldCollar|FieldFlap|FieldShoulder)/.test(material.name);
+  if(!aged&&/^Shoes/.test(material.name))return shoemaker(T,material,id,seed);
+  if(!skin&&!cloth&&!hair&&!eye&&!outer)return;
   const shade=material.onBeforeCompile,key=material.customProgramCacheKey();
-  const seed=[...id].reduce((a,c)=>(a*31+c.charCodeAt(0))%65521,23);
+  if(eye&&!aged)return cornea(T,material,origin,seed);
   const iris=new T.Color([0x705238,0x556b65,0x836139,0x475f77,0x637052][seed%5]);
   if(eye)material.roughness=.205;
   if(hair){material.alphaToCoverage=true;material.roughness=.58;}
@@ -14,6 +21,7 @@ export function portraitFinish(T,material,id,eyeY,aged){
   material.onBeforeCompile=shader=>{
     shade.call(material,shader);
     const uniforms=shader.uniforms??={};
+    if(!aged&&(cloth||outer))return textiles(T,shader,material);
     if(eye){
       uniforms.irisColor={value:iris};
       shader.fragmentShader=shader.fragmentShader
@@ -42,6 +50,7 @@ export function portraitFinish(T,material,id,eyeY,aged){
         #include <opaque_fragment>`);
       return;
     }
+    if(skin&&!aged)return complexion(T,shader,material,id,seed,origin);
     if(skin){
       uniforms.faceY={value:eyeY};
       shader.fragmentShader=shader.fragmentShader
